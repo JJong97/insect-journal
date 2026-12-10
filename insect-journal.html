@@ -1,0 +1,1377 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>작은 곤충 사육일지</title>
+<style>
+:root{--ink:#20362d;--green:#305440;--muted:#596959;--paper:#fffcf1;--line:#d5d7c6;--sand:#edead8;--gold:#f8e8b4}
+*{box-sizing:border-box}body{margin:0;background:#efeee2;color:var(--ink);font:15px/1.53 'Malgun Gothic',system-ui,sans-serif}
+main{width:min(1100px,100% - 30px);margin:auto;padding:clamp(18px,4vw,44px) 0 25px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{align-items:end;margin-bottom:16px}h1,h2,h3,p{margin:0}h1{font-size:clamp(29px,5vw,53px);letter-spacing:-.075em;line-height:1.13}h2{font-size:1.27rem;letter-spacing:-.04em}h3{font-size:1rem}.subtitle,.hint,small{color:var(--muted)}.subtitle{margin-top:4px}
+.wallet{background:var(--gold);padding:6px 13px;border:1px solid #cdb775;border-radius:8px;white-space:nowrap;font-weight:800}
+nav{display:flex;gap:6px;margin:0 0 12px}button{background:#f3f1e4;border:1px solid #c5c9b6;color:var(--ink);font:inherit;font-weight:700;padding:8px 12px;min-height:40px;border-radius:7px;cursor:pointer}button:hover:not(:disabled){filter:brightness(.94)}button:disabled{opacity:.51;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #976837;outline-offset:2px}button.active,.primary{background:var(--green);color:#fff;border-color:var(--green)}
+.layout{display:grid;gap:14px;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);align-items:start}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px}.tank{padding:0;overflow:hidden}canvas{display:block;width:100%;height:auto;background:#b4c19b}.tankfoot{padding:12px 14px}
+#msg{min-height:1.5em;margin-top:8px}.stage{background:#e1e8d4;color:var(--green);border-radius:6px;padding:3px 8px;white-space:nowrap;font-size:.85em;font-weight:800}
+.care{display:grid;gap:10px;margin-top:10px}.care label{display:block;font-weight:700}.care input[type=range]{width:100%;display:block;accent-color:var(--green)}.range{display:grid;gap:2px}.good{color:#386844}.check{color:#a24d28}
+.items{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:11px}.item{background:#f6f4e7;border:1px solid var(--line);padding:10px;border-radius:8px;display:grid;gap:6px}.item button{justify-self:start}ul{padding-left:20px;margin:5px 0}
+.actions{display:flex;gap:5px;flex-wrap:wrap}#next{margin-top:10px}.dots{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}.dot{border-radius:4px;background:#e8e7db;color:#5d655e;font-size:12px;padding:3px 6px}.dot.seen{background:#dce8d2;color:#244733}.dot.now{outline:1px solid #355542}.log{font-size:.87em;margin-top:7px}.divider{border-top:1px solid var(--line);padding-top:9px}select{font:inherit;background:#f5f3e7;border:1px solid #c5c9b6;border-radius:5px;padding:5px;max-width:100%}[hidden]{display:none!important}
+.specimen canvas{background:#f5f0e2;border:1px solid #d8cfb9;border-radius:6px}
+.specimen .actions button{min-height:34px;padding:4px 7px;font-size:13px}
+.specimen a{color:var(--green);justify-self:start}
+.scientific{font-family:Georgia,serif;font-size:.95em}
+.shop-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.shop-tabs button{min-height:36px;padding:5px 11px;font-size:.92em}
+@media(max-width:710px){.layout{grid-template-columns:1fr}header{align-items:start}.panel{padding:11px}.tank{padding:0}}
+</style>
+</head>
+<body><main>
+<header><div><h1>작은 곤충 사육일지</h1><p class="subtitle">한 마리씩 돌보고, 성장하는 모습을 도감에 남겨요.</p></div><span class="wallet"><span id="coins">0</span> 코인</span></header>
+<nav aria-label="게임 메뉴"><button type="button" data-tab="care">사육통</button><button type="button" data-tab="shop">상점</button><button type="button" data-tab="book">도감</button></nav>
+<section id="care" class="layout">
+ <article class="panel tank"><canvas id="scene" width="660" height="365" aria-label="현재 사육 중인 곤충과 사육통"></canvas>
+ <div class="tankfoot"><div class="row"><h2 id="tankTitle"></h2><span class="stage" id="day"></span></div><div id="dots" class="dots"></div><p id="behavior" class="hint" hidden></p><p id="msg" role="status"></p><div id="next" class="actions"></div></div></article>
+ <aside class="panel"><h2>사육 카드</h2><div id="card" class="care"></div></aside>
+</section>
+<section id="shop" class="panel" hidden>
+ <h2>상점</h2>
+ <div class="shop-tabs" role="group" aria-label="상점 분류">
+  <button type="button" data-shop-category="insects" aria-pressed="true">곤충</button>
+  <button type="button" data-shop-category="supplies" aria-pressed="false">먹이·바닥재</button>
+  <button type="button" data-shop-category="decor" aria-pressed="false">장식</button>
+ </div>
+ <p class="hint" id="shopHint"></p><div class="items" id="stock"></div>
+ <p id="shopMsg" role="status" style="margin-top:10px"></p>
+</section>
+<section id="book" class="panel" hidden><div class="row"><h2>곤충 도감</h2><span id="count" class="stage"></span></div><div class="items" id="entries"></div></section>
+</main>
+<script>
+'use strict';
+const species = {
+  beetle:{name:'장수풍뎅이',price:28,sale:64,instars:3,days:[1,2,2,3],substrate:'wood',adultFood:'jelly',pupaSex:true,
+    juvenile:[24,26,55,70],adult:[22,26,50,70],sizes:{'암컷':[35,53],'수컷':[47,82]}},
+  silk:{name:'누에',price:30,sale:72,instars:5,days:[1,1,1,1,3,3],substrate:'paper',adultFood:null,
+    juvenile:[24,27,75,88],late:[22,26,60,76],adult:[21,26,55,75],sizes:{'암컷':[32,44],'수컷':[26,38]}},
+  stag:{name:'왕사슴벌레',price:39,sale:79,instars:3,days:[1,2,3,3],substrate:'wood',adultFood:'jelly',pupaSex:true,
+    juvenile:[22,25,58,73],adult:[21,25,53,69],sizes:{'암컷':[25,45],'수컷':[30,76]}},
+  flower:{name:'흰점박이꽃무지',price:24,sale:59,instars:3,days:[1,1,2,3],substrate:'wood',adultFood:'banana',
+    juvenile:[24,27,56,72],adult:[23,27,52,70],sizes:{'암컷':[17,22],'수컷':[17,22]}}
+};
+const silkColors = {
+  white:{name:'백옥잠',color:'흰색',shell:['#fff9e5','#e9dfbd','#bcac84'],edge:'#a89c7e'},
+  gold:{name:'골든실크',color:'노란색',shell:['#ffeb9e','#e8bb51','#b88735'],edge:'#9f7433'},
+  green:{name:'연녹잠',color:'연두색',shell:['#eff2bf','#c5cf83','#8c9a58'],edge:'#78864e'},
+  blue:{color:'청자색',shell:['#e3f2e5','#8cc3b8','#467e80'],edge:'#558780',
+    light:['#f0f4da','#c3dbbc','#8bb7ab'],strong:['#e1f0d8','#92c4b8','#568c87']},
+  purple:{color:'자주색',shell:['#f7e5ed','#cc91b1','#985071'],edge:'#8a5572',
+    light:['#fff0e5','#e8c8d1','#bd98af'],strong:['#fae4e9','#cf98b5','#9d628c']}
+};
+const collectableColors=['white','blue','purple'];
+function silkId(bug) {
+  const color=bug?.cocoonColor??bug?.variety;
+  return Object.hasOwn(silkColors,color) ? color : 'white';
+}
+function insectName(bug) {
+  return species[bug.kind].name;
+}
+const products = {
+  wood:{name:'발효톱밥',price:8,category:'supplies',how:'장수풍뎅이 유충의 바닥재 겸 먹이. 한 번 깔면 4일 써요.'},
+  paper:{name:'사육용 종이',price:6,category:'supplies',how:'누에를 키울 때 까는 바닥재예요.'},
+  jelly:{name:'곤충 젤리',price:5,category:'supplies',how:'장수풍뎅이와 왕사슴벌레 성충 먹이. 한 개로 3일 써요.'},
+  banana:{name:'바나나 조각',price:5,category:'supplies',how:'흰점박이꽃무지 성충에게 줄 수 있어요. 한 조각으로 3일 써요.'},
+  leaf:{name:'뽕잎 묶음',price:8,category:'supplies',how:'한 묶음은 4단위예요. 5령 누에는 하루에 2단위를 먹어요.'},
+  blueFeed:{name:'치자색소 누에 사료',price:5,category:'supplies',dye:'blue',how:'5령 누에 전용 · 하루치. 몸과 고치에 청자색이 돌아요.'},
+  purpleFeed:{name:'자색 컬러 사료',price:5,category:'supplies',dye:'purple',how:'5령 누에 전용 · 하루치. 몸과 고치에 자주색이 돌아요.'},
+  bark:{name:'나무껍질',price:14,category:'decor',how:'사육통의 왼쪽·가운데·오른쪽에 놓을 수 있어요.'}
+};
+const fieldNotes = {
+  beetle:{latin:'Trypoxylus dichotomus',source:'서울대공원 · 장수풍뎅이',url:'https://grandpark.seoul.go.kr/animal/animalView/ko/S001002002003.do?idx=2078',
+    larva:'굽은 유백색 몸과 갈색 머리. 머리 가까이에 작은 가슴다리 세 쌍이 있어요.',
+    pupa:'톱밥 속 번데기방에 들어 있어요. 갓 번데기가 됐을 때는 옅고, 우화가 가까워지면 눈과 날개 자리부터 짙어져요.',
+    '암컷':'머리에 큰 뿔이 없고, 어두운 타원형 등과 딱지날개의 이음선이 보여요.',
+    '수컷':'머리 앞쪽으로 길게 뻗은 뿔의 끝이 갈라지고, 가슴에도 짧은 돌기가 있어요.'},
+  stag:{latin:'Dorcus hopei',source:'농촌진흥청 · 왕사슴벌레',url:'https://genebank.rda.go.kr/PB/jw/breedView.bo?page=1&species_id=ZO1EC0003&use_kind=null',
+    larva:'흰 몸과 갈색 머리가 보이고, 썩은 나무를 먹으며 자라요.',
+    pupa:'다리와 딱지날개, 머리 앞쪽에 접힌 턱 윤곽이 드러나요.',
+    '암컷':'검은 몸에 큰턱이 짧고, 딱지날개를 따라 작은 점선이 보여요.',
+    '수컷':'머리가 넓고 큰턱 한 쌍이 굵게 굽어요. 큰턱 안쪽에 이빨이 있어요.'},
+  flower:{latin:'Protaetia brevitarsis seulensis',source:'농촌진흥청 · 흰점박이꽃무지',url:'https://genebank.rda.go.kr/PB/jw/breedView.bo?page=2&species_id=ZO1BP0017&use_kind=null',
+    larva:'유백색 몸에 짧은 털이 보여요. 뒤집어서 등을 바닥에 대고 움직여요.',
+    pupa:'유충이 톱밥을 뭉쳐 만든 단단한 타원형 고치 안에서 자라요.',
+    '암컷':'납작하고 넓은 몸의 딱지날개에 작은 흰 무늬가 흩어져 있어요.',
+    '수컷':'어두운 딱지날개 위로 흰 점과 짧은 무늬가 보여요.'},
+  silk:{latin:'Bombyx mori',source:'농촌진흥청 · 누에의 성장과 사진',url:'https://genebank.rda.go.kr/inse/data/aboutSilk7.do',
+    larva:'갓 깨어난 1령은 어둡고 잔털이 보여요. 자라면서 몸이 밝아지고 옆면에 작은 기문이 보여요.',
+    pupa:'유충이 지은 고치 안에 갈색 번데기가 있어요. 그림은 고치 안쪽을 보여줘요.',
+    '암컷':'크고 둥근 배가 눈에 띄어요. 성충은 입이 퇴화해 먹이를 먹지 않아요.',
+    '수컷':'배가 암컷보다 가늘고, 빗살 모양의 더듬이가 잘 보여요. 성충은 먹이를 먹지 않아요.'}
+};
+const specimenChoice = {};
+const beetleTrace = {id:'pupal-shell',recordKey:'pupalShell',pickedKey:'pupalShellPicked',label:'번데기 허물',object:'번데기 허물을',
+  description:'우화하면서 번데기 자리에 남긴 빈 허물이에요.',draw:drawPupalShell};
+const emergenceTraces = {
+  beetle:beetleTrace,stag:beetleTrace,
+  flower:{id:'earthen-cocoon',recordKey:'earthenCocoon',pickedKey:'earthenCocoonPicked',label:'톱밥 고치',object:'빈 톱밥 고치를',
+    description:'유충이 톱밥을 이용해 만들었던 단단한 고치예요. 우화한 성충이 나온 자리가 남아 있어요.',draw:drawEarthenCocoon},
+  silk:{id:'empty-cocoon',recordKey:'emptyCocoon',pickedKey:'cocoonPicked',label:'빈 고치',object:'빈 고치를',
+    description:'누에나방이 빠져나온 입구가 남은 빈 고치예요.',draw:drawEmptyCocoon}
+};
+const pupaChoice = {};
+const pupaPhases = ['번데기 직후','굳는 중','우화 직전'];
+const id = name => document.getElementById(name);
+const ctx = id('scene').getContext('2d');
+const tabs = [...document.querySelectorAll('[data-tab]')];
+const shopTabs = [...document.querySelectorAll('[data-shop-category]')];
+const storageKey = 'small-insect-journal-v1';
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const behaviorLabels = {
+  crawl:'기어가는 중', eat:'먹이 먹는 중', rest:'쉬는 중',
+  forage:'톱밥을 파고 먹으며 이동 중', burrow:'톱밥을 헤치며 이동 중',
+  dry:'고치에서 나와 날개를 말리는 중',
+  fly:'날아오르는 중', flutter:'날개를 펴는 중',
+  dig:'번데기방 만드는 중', spin:'고치 짓는 중', pupa:'번데기로 쉬는 중'
+};
+let scene = null;
+let lastPaint = 0;
+let silkEmergence = null;
+const stageNames = spec => [...Array.from({length:spec.instars},(_,i)=>(i+1)+'령'),'번데기','성충'];
+let tab = 'care';
+let game = restore();
+let message = game.bug
+  ? '사육 카드에 맞춰 바닥재와 먹이, 환경을 준비해 보세요.'
+  : '사육통이 비어 있어요. 상점에서 다음 곤충을 들일 수 있어요.';
+let shopMessage = '';
+let shopCategory = 'insects';
+
+function insect(kind) {
+  const sex = Math.random() < .5 ? '암컷' : '수컷';
+  const [min,max] = species[kind].sizes[sex];
+  const potential = Math.round(min + (max-min)*(Math.random()+Math.random())/2);
+  return {kind,sex,potential,stage:0,progress:0,care:0,turns:0,size:null};
+}
+function fresh() {
+  return {day:1,coins:40,temp:23,humid:50,floor:null,food:null,bark:null,
+    inventory:{wood:2,paper:0,jelly:1,leaf:0,bark:0},bug:insect('beetle'),book:{}};
+}
+function restore() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved && saved.inventory && saved.book && (!saved.bug || species[saved.bug.kind])) return saved;
+  } catch {}
+  return fresh();
+}
+function save() {
+  try { localStorage.setItem(storageKey,JSON.stringify(game)); } catch {}
+}
+function entry(kind) {
+  return game.book[kind] ??= {seen:[],adults:[]};
+}
+function isPupa(bug) {
+  return bug.stage===species[bug.kind].instars;
+}
+function pupaPhase(bug) {
+  return Math.min(2,Math.floor(bug.progress));
+}
+function observe() {
+  if (!game.bug) return;
+  const bug=game.bug;
+  const record=entry(bug.kind);
+  const hadSilkPupa=bug.kind==='silk'&&record.seen.includes(species.silk.instars);
+  if (!record.seen.includes(bug.stage)) record.seen.push(bug.stage);
+  if (isPupa(bug)) {
+    const pupae=record.pupae??={};
+    const key=species[bug.kind].pupaSex?bug.sex:'공통';
+    pupae[key]=Math.max(pupae[key]??0,pupaPhase(bug));
+    if(bug.kind==='silk') (record.cocoonColors??=(hadSilkPupa?{white:true}:{}))[silkId(bug)]=true;
+  }
+}
+function changeTab(which) {
+  tab = which;
+  if (tab === 'shop') {
+    shopCategory=game.bug?'supplies':'insects';
+    shopMessage='';
+  }
+  render();
+}
+function stages() {
+  return game.bug ? stageNames(species[game.bug.kind]) : [];
+}
+function isAdult() {
+  return game.bug && game.bug.stage === species[game.bug.kind].instars+1;
+}
+function careNeeds(bug) {
+  const spec = species[bug.kind];
+  if (bug.stage > spec.instars) return {limits:spec.adult,food:spec.adultFood};
+  const limits = spec.late && bug.stage >= 3 ? spec.late : spec.juvenile;
+  if (bug.stage === spec.instars) return {limits,food:null};
+  if (bug.kind==='silk'&&bug.stage===4) {
+    return {limits,food:bug.progress>=2?null:(game.inventory[bug.colorFeed]>0?bug.colorFeed:'leaf')};
+  }
+  return {limits,food:spec.substrate==='wood'?'wood':'leaf'};
+}
+function nutrition(food) {
+  if (!food) return true;
+  if (food === 'wood') return game.floor?.kind==='wood' && game.floor.left>0;
+  if (products[food]?.dye) return (game.inventory[food]??0)>0;
+  return game.food?.kind===food && game.food.left>=foodUse(food);
+}
+function foodUse(food) {
+  return food==='leaf'&&game.bug?.kind==='silk'&&game.bug.stage===4?2:1;
+}
+function applySupply(key) {
+  if (!game.bug || !game.inventory[key]) return;
+  const current = key==='wood'||key==='paper'?game.floor:game.food;
+  if (current?.kind===key && (key==='leaf'?nutrition(key):current.left!==0)) return;
+  game.inventory[key]--;
+  if (key==='wood'||key==='paper') game.floor = {kind:key,left:key==='wood'?4:null};
+  else game.food = {kind:key,left:key==='leaf'?4+(current?.kind===key?current.left:0):3};
+  message = products[key].name + ' 준비 완료.';
+  update();
+}
+function selectSilkFeed(key) {
+  const bug=game.bug;
+  if (bug?.kind!=='silk'||bug.stage!==4||bug.progress>=2) return;
+  if(key==='leaf') delete bug.colorFeed;
+  else {
+    if(!products[key]?.dye||!game.inventory[key]) return;
+    bug.colorFeed=key;
+  }
+  message=key==='leaf'?'뽕잎을 먹이로 골랐어요.':products[key].name+'를 골랐어요. 하루를 보내면 한 봉을 먹어요.';
+  update();
+}
+function setBark(where) {
+  if (!game.inventory.bark || !game.bug) return;
+  game.bark = where==='off'?null:where;
+  message = game.bark ? '나무껍질을 놓았어요.' : '나무껍질을 치웠어요.';
+  update();
+}
+function adopt(kind) {
+  const spec = species[kind];
+  if (game.bug || game.coins<spec.price) return;
+  game.coins -= spec.price;
+  game.bug = insect(kind);
+  game.floor = null;
+  game.food = null;
+  game.bark = null;
+  observe();
+  message = insectName(game.bug) + ' 1령을 새로 들였어요. 사육 카드를 확인해 보세요.';
+  tab = 'care';
+  update();
+}
+function buy(key) {
+  const product = products[key];
+  const amount=game.inventory[key]??0;
+  if (game.coins<product.price || amount>=(key==='bark'?1:4)) return;
+  game.coins -= product.price;
+  game.inventory[key]=amount+1;
+  shopMessage = product.name + ' 구매 완료.';
+  update();
+}
+function refund(key) {
+  if (!game.inventory[key] || (key==='bark' && game.bark)) return;
+  game.inventory[key]--;
+  game.coins += products[key].price;
+  shopMessage = products[key].name + ' 반납 완료.';
+  update();
+}
+function salePrice(bug) {
+  const spec = species[bug.kind];
+  const [min,max] = spec.sizes[bug.sex];
+  return spec.sale + Math.max(0,Math.round(12*(bug.size-min)/(max-min)));
+}
+function rehome(bug) {
+  if (game.bug!==bug || !isAdult()) return;
+  const price = salePrice(bug);
+  game.coins += price;
+  game.bug = null;
+  game.floor = null;
+  game.food = null;
+  game.bark = null;
+  message = insectName(bug)+' 분양 완료 · '+price+' 코인을 받았어요.';
+  update();
+  id('next').firstElementChild?.focus();
+}
+function availableTrace(bug) {
+  if(!bug||bug.stage!==species[bug.kind].instars+1) return null;
+  const trace=emergenceTraces[bug.kind];
+  return bug[trace.pickedKey]?null:trace;
+}
+function traceKey(key,variety) {
+  return variety==='white'?key:key+'-'+variety;
+}
+function pickUpTrace(bug) {
+  if(game.bug!==bug) return;
+  const trace=availableTrace(bug);
+  if(!trace) return;
+  const record=entry(bug.kind);
+  const variety=silkId(bug);
+  const key=traceKey(trace.recordKey,variety);
+  const first=!record[key];
+  bug[trace.pickedKey]=true;
+  record[key]=true;
+  if(first) specimenChoice[bug.kind]=traceKey(trace.id,variety);
+  message=first?trace.object+' 주웠어요. 도감에 우화 흔적을 기록했어요.':trace.object+' 치웠어요.';
+  update();
+  id('next').firstElementChild?.focus();
+}
+function advance() {
+  const bug = game.bug;
+  if (!bug) return;
+  const spec = species[bug.kind];
+  const {limits:[tMin,tMax,hMin,hMax],food} = careNeeds(bug);
+  const isFed = nutrition(food);
+  const inRange = game.temp>=tMin && game.temp<=tMax && game.humid>=hMin && game.humid<=hMax;
+  game.day++;
+  const dye=products[food]?.dye;
+  if (dye&&isFed) {
+    game.inventory[food]--;
+    bug.colorMeals=bug.cocoonColor===dye?Math.min(2,(bug.colorMeals??0)+1):1;
+    bug.cocoonColor=dye;
+    if(!game.inventory[food]) delete bug.colorFeed;
+  } else if(food&&isFed) {
+    (food==='wood'?game.floor:game.food).left-=foodUse(food);
+  }
+  if (isAdult()) {
+    message = bug.kind==='silk'?'누에나방의 날갯짓을 관찰했어요.'
+      : isFed ? '성충의 모습을 관찰했어요.' : '성충 먹이가 비었어요. 사육 카드를 확인해 보세요.';
+  } else if (!isFed) {
+    message = '알맞은 먹이가 필요해요. 먹이를 채우면 성장이 이어져요.';
+  } else {
+    const oldPhase=isPupa(bug)?pupaPhase(bug):null;
+    const rightFloor = game.floor?.kind===spec.substrate;
+    const good = inRange && rightFloor;
+    bug.care += good ? 1 : .5;
+    bug.turns++;
+    bug.progress += good ? 1 : .5;
+    message = good ? '사육 환경이 잘 맞아요. 한 단계씩 자라고 있어요.' : '환경이 맞지 않아 성장이 느려요. 사육 카드를 확인해 보세요.';
+    if (bug.progress >= spec.days[bug.stage]) {
+      bug.progress = 0;
+      bug.stage++;
+      if (bug.kind==='silk'&&isPupa(bug)) game.food=null;
+      if (isAdult()) {
+        if (bug.kind==='silk') silkEmergence={bug,started:performance.now()};
+        const min = spec.sizes[bug.sex][0];
+        bug.size = Math.max(min,bug.potential-Math.round(6*(1-bug.care/bug.turns)));
+        const record = entry(bug.kind);
+        const first = !record.adults.length;
+        record.adults.push({sex:bug.sex,size:bug.size,day:game.day,...(bug.kind==='silk'?{cocoonColor:silkId(bug)}:{})});
+        if (first) game.coins += 24;
+        message = '우화 완료! '+bug.sex+' '+bug.size+' mm를 도감에 기록했어요.'+(first?' 첫 성충 보상 24 코인.':'');
+      } else {
+        message = stages()[bug.stage]+' 단계에 도달했어요. 새 모습을 도감에 기록했어요.';
+      }
+    } else if (dye) {
+      message=bug.colorMeals===1?'애벌레 몸에 '+silkColors[dye].color+' 빛이 옅게 돌기 시작해요.'
+        :'애벌레의 '+silkColors[dye].color+' 빛이 더 진해졌어요.';
+      if(bug.progress>=2) message+=' 이제 먹이를 멈추고 고치 지을 준비를 해요.';
+    } else if (isPupa(bug)&&oldPhase!==pupaPhase(bug)) {
+      message = pupaPhase(bug)===1
+        ? '번데기의 빛깔이 짙어지고 몸이 굳어가요.'
+        : '눈과 날개 자리가 더 짙어졌어요. 곧 우화해요.';
+    }
+    observe();
+  }
+  update();
+}
+function itemButton(label,callback,disabled=false,main=false) {
+  const button = document.createElement('button');
+  button.type='button';
+  button.textContent=label;
+  button.disabled=disabled;
+  if (main) button.className='primary';
+  button.addEventListener('click',callback);
+  return button;
+}
+function make(tag,text,className='') {
+  const node = document.createElement(tag);
+  node.textContent=text;
+  node.className=className;
+  return node;
+}
+function addRange(card,label,key,min,max,low,high,unit) {
+  const block = make('div','','range');
+  const caption = make('label',label);
+  caption.htmlFor = key;
+  const detail = make('small','');
+  const slider = document.createElement('input');
+  Object.assign(slider,{type:'range',id:key,min,max,value:game[key]});
+  function refresh() {
+    const value = game[key];
+    caption.textContent=label+' '+value+unit;
+    const ok = value>=low && value<=high;
+    detail.textContent='권장 '+low+'~'+high+unit+' · '+(ok?'적정':value<low?'낮음':'높음');
+    detail.className=ok?'good':'check';
+  }
+  slider.addEventListener('input',()=>{game[key]=Number(slider.value);refresh();save();});
+  refresh();
+  block.append(caption,slider,detail);
+  card.append(block);
+}
+function renderCare() {
+  const bug = game.bug;
+  const spec = bug ? species[bug.kind] : null;
+  const card = id('card');
+  const actions = id('next');
+  id('tankTitle').textContent = bug ? insectName(bug) : '빈 사육통';
+  id('day').textContent=game.day+'일차';
+  id('msg').textContent=message;
+  const dots = id('dots');
+  dots.replaceChildren(...stages().map((name,i)=>make('span',name,'dot'+(i<=bug.stage?' seen':'')+(i===bug.stage?' now':''))));
+  card.replaceChildren();
+  actions.replaceChildren();
+  if (!bug) {
+    card.append(make('p','새 유충을 들이면 성장 단계별 돌보는 방법이 나타나요.','hint'));
+    actions.append(itemButton('상점 열기',()=>changeTab('shop'),false,true));
+    draw();
+    return;
+  }
+  const {limits:[tMin,tMax,hMin,hMax],food} = careNeeds(bug);
+  card.append(make('p',isAdult()?bug.sex+' · '+bug.size+' mm':stages()[bug.stage]+' · 성장 '+Math.floor(100*bug.progress/spec.days[bug.stage])+'%'));
+  if(bug.kind==='silk'&&bug.stage===4&&bug.colorMeals) {
+    card.append(make('small','몸빛 · '+(bug.colorMeals===1?'옅은 ':'짙은 ')+silkColors[silkId(bug)].color));
+  }
+  if (isPupa(bug)) {
+    const sex=spec.pupaSex?bug.sex+' · ':'';
+    card.append(make('p',sex+pupaPhases[pupaPhase(bug)],'stage'));
+    if(bug.kind==='silk') card.append(make('small',silkColors[silkId(bug)].color+' 고치'));
+  }
+  addRange(card,'온도','temp',18,32,tMin,tMax,'℃');
+  addRange(card,'습도','humid',35,95,hMin,hMax,'%');
+  const supplies = make('div','','divider');
+  supplies.append(make('h3','바닥재 · '+products[spec.substrate].name));
+  supplies.append(make('small',game.floor?'현재 '+products[game.floor.kind].name+(game.floor.left===null?'':' · '+game.floor.left+'일분'):'아직 깔지 않았어요.'));
+  const floorActions=make('div','','actions');
+  floorActions.append(itemButton(products[spec.substrate].name+' 깔기 ('+game.inventory[spec.substrate]+')',()=>applySupply(spec.substrate),!game.inventory[spec.substrate]||(game.floor?.kind===spec.substrate&&game.floor.left!==0)));
+  supplies.append(floorActions,make('h3','먹이 · '+(food?products[food].name:'이 단계에는 필요 없어요')));
+  if(products[food]?.dye) {
+    supplies.append(make('small','이 사료 '+game.inventory[food]+'봉 보유 · 하루에 1봉을 먹어요.'));
+  } else if (food && food!=='wood') {
+    const units=food==='leaf'?'단위':'일분';
+    const available=game.food?.kind===food?game.food.left:0;
+    if(food==='leaf') supplies.append(make('small',bug.stage<3?'어린누에에겐 잘게 자른 뽕잎을 줘요.':'큰누에에겐 통잎을 줘요. 하루 '+foodUse(food)+'단위를 먹어요.'));
+    supplies.append(make('small',available?'남은 먹이 '+available+units:'먹이 자리가 비어 있어요.'));
+    supplies.append(make('div','','actions'));
+    supplies.lastChild.append(itemButton(products[food].name+' 놓기 ('+game.inventory[food]+')',()=>applySupply(food),!game.inventory[food]||nutrition(food)));
+  } else if (food==='wood') {
+    supplies.append(make('small','발효톱밥을 깔면 바닥재와 먹이를 함께 채워요.'));
+  } else if (bug.kind==='silk') {
+    supplies.append(make('small',isAdult()?'누에나방은 입이 퇴화해 먹이를 먹지 않아요.'
+      :isPupa(bug)?'고치를 짓고 번데기가 되면 뽕잎을 먹지 않아요.':'먹이를 멈추고 고치 지을 준비를 해요.'));
+  }
+  if(bug.kind==='silk'&&bug.stage===4&&bug.progress<2) {
+    supplies.append(make('h3','5령 먹이 선택'));
+    const options=make('div','','actions');
+    for(const key of ['leaf','blueFeed','purpleFeed']) {
+      const label=key==='leaf'?'뽕잎':products[key].name+' ('+(game.inventory[key]??0)+')';
+      const button=itemButton(label,()=>selectSilkFeed(key),key!=='leaf'&&!game.inventory[key],food===key);
+      button.setAttribute('aria-pressed',String(food===key));
+      options.append(button);
+    }
+    supplies.append(options,make('small','같은 사료를 한 번 더 먹이면 색이 진해져요. 사료를 바꾸면 마지막으로 먹인 색이 고치에 남아요.'));
+  }
+  card.append(supplies);
+  if (game.inventory.bark) {
+    const layout=make('div','','divider');
+    const select=document.createElement('select');
+    select.setAttribute('aria-label','나무껍질 위치');
+    for (const [key,label] of Object.entries({off:'놓지 않기',left:'왼쪽',center:'가운데',right:'오른쪽'})) {
+      const option=make('option',label);
+      option.value=key;
+      select.append(option);
+    }
+    select.value=game.bark??'off';
+    select.addEventListener('change',()=>setBark(select.value));
+    layout.append(make('h3','나무껍질 위치'),select);
+    card.append(layout);
+  }
+  actions.append(itemButton('하루 보내기',advance,false,true));
+  const trace=availableTrace(bug);
+  if (trace) actions.append(itemButton(trace.label+' 줍기',()=>pickUpTrace(bug)));
+  if (isAdult()) actions.append(itemButton('분양하기 · '+salePrice(bug)+' 코인',()=>rehome(bug)));
+  draw();
+}
+function renderShop() {
+  const cards = id('stock');
+  cards.replaceChildren();
+  for(const button of shopTabs) {
+    const active=button.dataset.shopCategory===shopCategory;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
+  }
+  const hint=shopCategory==='insects'
+    ? game.bug?'새 유충은 사육통이 비면 들일 수 있어요.':'키우고 싶은 유충을 골라 보세요.'
+    : shopCategory==='supplies'?'사육 카드에 적힌 먹이와 바닥재를 확인해 보세요.':'구매한 장식은 사육 카드에서 놓을 자리를 고를 수 있어요.';
+  id('shopHint').textContent=hint;
+  if(shopCategory==='insects') renderShopInsects(cards);
+  else renderShopGoods(cards,shopCategory);
+  id('shopMsg').textContent=shopMessage;
+}
+function renderShopInsects(cards) {
+  for (const [key,spec] of Object.entries(species)) {
+    const block=make('article','','item');
+    block.append(make('h3',spec.name+' 1령'),make('small',key==='silk'?'5령 때 고른 먹이에 따라 고치색이 달라져요.':spec.instars+'령까지 키우고 번데기를 관찰해요.'));
+    block.append(itemButton(spec.price+' 코인 · 들이기',()=>adopt(key),Boolean(game.bug)||game.coins<spec.price));
+    cards.append(block);
+  }
+}
+function renderShopGoods(cards,category) {
+  for (const [key,product] of Object.entries(products)) {
+    if(product.category!==category) continue;
+    const amount=game.inventory[key]??0;
+    const block=make('article','','item');
+    block.append(make('h3',product.name),make('small',product.how),make('small','보유 '+amount));
+    const controls=make('div','','actions');
+    controls.append(itemButton(product.price+' 코인 · 구매',()=>buy(key),game.coins<product.price||amount>=(key==='bark'?1:4)));
+    if (amount>0 && !(key==='bark'&&game.bark)) controls.append(itemButton('반납',()=>refund(key)));
+    block.append(controls);
+    cards.append(block);
+  }
+}
+function renderBook() {
+  const cards = id('entries');
+  cards.replaceChildren();
+  id('count').textContent=Object.values(game.book).filter(x=>x.adults.length).length+' / '+Object.keys(species).length+'종';
+  for (const [kind,spec] of Object.entries(species)) {
+    const record=game.book[kind]??{seen:[],adults:[]};
+    const note=fieldNotes[kind];
+    const specimenTrace=emergenceTraces[kind];
+    const block=make('article','','item specimen');
+    block.append(make('h3',spec.name),make('i',note.latin,'scientific'),make('small',record.adults.length?'도감 등록 · 성충 '+record.adults.length+'마리':'성충 미등록'));
+    const dots=make('div','','dots');
+    stageNames(spec).forEach((name,i)=>dots.append(make('span',name,'dot'+(record.seen.includes(i)?' seen':''))));
+    block.append(dots);
+    const choices=record.seen.filter(stage=>stage<spec.instars).map(stage=>({id:String(stage),stage,label:stageNames(spec)[stage]}));
+    if (record.pupae) {
+      for (const [sex,maxAge] of Object.entries(record.pupae)) {
+        choices.push({id:'pupa-'+sex,stage:spec.instars,sex,label:sex==='공통'?'번데기':sex+' 번데기',maxAge});
+      }
+    } else if (record.seen.includes(spec.instars)) {
+      choices.push({id:'pupa',stage:spec.instars,label:'번데기',progress:1});
+    }
+    if(kind==='silk') {
+      const observed=record.cocoonColors??{};
+      const known=Object.entries(silkColors).filter(([key])=>observed[key]||
+        record[traceKey(specimenTrace.recordKey,key)]||(key==='white'&&!record.cocoonColors&&record.seen.includes(spec.instars)));
+      block.append(make('small','먹이로 얻는 고치색 '+known.filter(([key])=>collectableColors.includes(key)).length+' / '+collectableColors.length));
+      for(const [variety,swatch] of known) {
+        choices.push({id:'cocoon-'+variety,label:swatch.color+' 고치',variety,cocoon:true});
+        if(record[traceKey(specimenTrace.recordKey,variety)]) {
+          choices.push({id:traceKey(specimenTrace.id,variety),label:swatch.color+' 빈 고치',variety,trace:true});
+        }
+      }
+    } else if(record[specimenTrace.recordKey]) {
+      choices.push({id:specimenTrace.id,label:'우화 흔적 · '+specimenTrace.label,trace:true});
+    }
+    for (const sex of ['암컷','수컷']) {
+      const sizes=record.adults.filter(x=>x.sex===sex).map(x=>x.size);
+      block.append(make('p',sex+' · '+(sizes.length?'최대 '+Math.max(...sizes)+' mm':'미관찰')));
+      if (sizes.length) choices.push({id:sex,stage:spec.instars+1,sex,size:Math.max(...sizes),label:sex+' 성충'});
+    }
+    if(choices.length) {
+      const selected=choices.find(choice=>choice.id===specimenChoice[kind])??choices.at(-1);
+      const plate=document.createElement('canvas');
+      plate.width=390;plate.height=206;
+      plate.setAttribute('role','img');
+      const pupa=selected.stage===spec.instars;
+      const trace=selected.trace;
+      const age=selected.maxAge===undefined?selected.progress:Math.min(pupaChoice[kind]??selected.maxAge,selected.maxAge);
+      let description=trace?specimenTrace.description:selected.cocoon
+        ? '누에가 지은 '+silkColors[selected.variety].color+' 고치예요.'
+        :pupa ? note.pupa : selected.sex ? note[selected.sex] : note.larva;
+      if(pupa&&kind==='beetle'&&selected.sex) description+=' '+(selected.sex==='수컷'?'수컷의 머리에는 뿔이 드러나요.':'암컷은 머리의 긴 뿔 없이 둥근 윤곽이 보여요.');
+      if(pupa&&kind==='stag'&&selected.sex) description+=' '+(selected.sex==='수컷'?'수컷의 큰턱이 머리 앞에 접혀 있어요.':'암컷의 턱 윤곽은 짧아요.');
+      plate.setAttribute('aria-label',spec.name+' '+selected.label+' 도해. '+description);
+      const plateContext=plate.getContext('2d');
+      if(trace) specimenTrace.draw(plateContext,195,103,2.8,selected.variety);
+      else if(selected.cocoon) drawCocoon(plateContext,195,103,2.8,selected.variety);
+      else drawInsect({kind,...selected,progress:age},{x:195,y:103,action:'rest',phase:0,facing:1},plateContext,true);
+      const controls=make('div','','actions');
+      for (const choice of choices) {
+        const button=itemButton(choice.label,()=>{specimenChoice[kind]=choice.id;delete pupaChoice[kind];renderBook();id('plate-'+kind+'-'+choice.id)?.focus();},false,selected===choice);
+        button.id='plate-'+kind+'-'+choice.id;
+        button.setAttribute('aria-pressed',String(selected===choice));
+        controls.append(button);
+      }
+      block.append(plate,controls);
+      if(selected.maxAge!==undefined) {
+        const phases=make('div','','actions');
+        pupaPhases.forEach((label,index)=>{
+          const button=itemButton(label,()=>{pupaChoice[kind]=index;renderBook();id('pupa-'+kind+'-'+index)?.focus();},index>selected.maxAge,index===age);
+          button.id='pupa-'+kind+'-'+index;
+          button.setAttribute('aria-pressed',String(index===age));
+          phases.append(button);
+        });
+        block.append(phases);
+      }
+      block.append(make('small',description));
+    }
+    const link=make('a',note.source);
+    link.href=note.url;link.target='_blank';link.rel='noopener noreferrer';
+    block.append(link);
+    if (record.adults.length) {
+      const list=make('ul','','log');
+      for (const item of record.adults.slice().reverse()) list.append(make('li',item.day+'일차 · '+(kind==='silk'?silkColors[silkId(item)].color+' 고치 · ':'')+item.sex+' · '+item.size+' mm'));
+      block.append(list);
+    }
+    cards.append(block);
+  }
+}
+function update() { save(); render(); }
+function render() {
+  id('coins').textContent=game.coins;
+  for (const button of tabs) {
+    const active=button.dataset.tab===tab;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
+    id(button.dataset.tab).hidden=!active;
+  }
+  if (tab==='care') renderCare();
+  if (tab==='shop') renderShop();
+  if (tab==='book') renderBook();
+}
+
+function oval(x,y,w,h,angle,color,stroke) {
+  ctx.beginPath();ctx.ellipse(x,y,w,h,angle,0,Math.PI*2);
+  ctx.fillStyle=color;ctx.fill();
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}
+}
+function line(points,color,width) {
+  ctx.beginPath();ctx.moveTo(...points[0]);for(const point of points.slice(1)) ctx.lineTo(...point);
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+}
+function specimenOval(g,x,y,rx,ry,angle,fill,edge) {
+  g.beginPath();
+  g.ellipse(x,y,rx,ry,angle,0,Math.PI*2);
+  g.fillStyle=fill;
+  g.fill();
+  if(edge){g.lineWidth=.7;g.strokeStyle=edge;g.stroke();}
+}
+function specimenLine(g,points,color,width) {
+  g.beginPath();
+  g.moveTo(...points[0]);
+  for(const point of points.slice(1)) g.lineTo(...point);
+  g.lineCap='round';g.lineJoin='round';g.lineWidth=width;g.strokeStyle=color;
+  g.stroke();
+}
+function specimenGradient(g,x0,y0,x1,y1,colors) {
+  const shade=g.createLinearGradient(x0,y0,x1,y1);
+  colors.forEach((color,index)=>shade.addColorStop(index/(colors.length-1),color));
+  return shade;
+}
+function specimenOutline(g,fill,edge,trace) {
+  g.beginPath();
+  trace();
+  g.closePath();
+  g.fillStyle=fill;g.fill();
+  g.lineWidth=.85;g.strokeStyle=edge;g.stroke();
+}
+
+function paintFlowerSpots(g,sideView) {
+  const marks=sideView
+    ? [[-45,8,1.9],[-38,13,1.55],[-33,2,2.1],[-27,10,1.5],[-21,2,1.7],[-17,13,2.4],[-10,0,1.45],[-7,7,1.7],[0,3,1.6]]
+    : [[5,2,1.7],[14,1,2.1],[19,10,1.4],[8,13,1.9],[16,20,1.7],[6,23,1.35],[12,31,2.15],[5,36,1.65]];
+  for(const [x,y,width] of marks) {
+    specimenOval(g,x,y,width,width*.63,.26,'#dedac4');
+    specimenOval(g,x+.7,y-.4,width*.4,width*.4,.2,'#f3eee0');
+  }
+}
+function paintStagJaw(g,shell,edge,sideView) {
+  specimenOutline(g,shell,edge,()=>{
+    if(sideView) {
+      g.moveTo(8,-7);g.bezierCurveTo(21,-11,34,-13,41,-24);
+      g.quadraticCurveTo(40,-6,30,-2);g.lineTo(27,-8);g.lineTo(23,-1);
+      g.quadraticCurveTo(15,2,8,-2);
+    } else {
+      g.moveTo(6,-33);g.bezierCurveTo(19,-39,23,-52,16,-64);
+      g.quadraticCurveTo(18,-51,12,-46);g.lineTo(7,-50);g.lineTo(9,-42);
+      g.quadraticCurveTo(9,-37,5,-36);
+    }
+  });
+}
+function paintBeetle(g,bug,pose) {
+  const male=bug.sex==='수컷';
+  const stag=bug.kind==='stag';
+  const flower=bug.kind==='flower';
+  const fly=pose.action==='fly';
+  const dark=stag?'#151619':flower?'#252720':'#2d201a';
+  const shell=specimenGradient(g,-28,0,27,10,stag?['#141416','#535154','#27272c','#151516']
+    :flower?['#28281f','#62614c','#444437','#22261e']:['#2b1d17','#79523a','#4d3021','#241915']);
+  const chest=specimenGradient(g,-23,-24,20,-1,stag?['#141417','#45464a','#1f2022']
+    :flower?['#222720','#55594a','#262a21']:['#231a16','#6b4836','#2d201a']);
+  const stride=pose.action==='crawl'?Math.sin(pose.phase)*6:0;
+  if(fly) {
+    const wingWidth=17+4*Math.sin(pose.phase*1.5);
+    for(const side of [-1,1]) {
+      g.save();g.scale(side,1);
+      specimenOval(g,32,16,wingWidth,37,-.63,'#d8aa746e','#9c7349');
+      specimenLine(g,[[13,-10],[35,12],[53,40]],'#ae865b',1);
+      specimenLine(g,[[31,9],[49,10],[56,23]],'#ae865b',.8);
+      g.restore();
+    }
+  }
+  for(const side of [-1,1]) {
+    g.save();g.scale(side,1);
+    for(let index=0;index<3;index++) {
+      const y=-18+index*18;
+      const tip=y+[-15,-1,16][index]+stride*((index+(side===1?1:0))%2?1:-1);
+      specimenLine(g,[[16,y],[28,y-5],[38,tip],[44,tip+3]],dark,4);
+      specimenLine(g,[[27,y-5],[38,tip]],'#79533a',1.2);
+      specimenLine(g,[[38,tip],[35,tip+4]],dark,1.25);
+      specimenLine(g,[[44,tip+3],[47,tip+1]],dark,1.1);
+    }
+    g.restore();
+  }
+  specimenOval(g,0,13,23,30,0,dark);
+  for(const side of [-1,1]) {
+    g.save();g.scale(side,1);
+    if(fly){g.translate(3,-5);g.rotate(-.38);}
+    specimenOutline(g,shell,dark,()=>{
+      g.moveTo(0,-12);g.bezierCurveTo(15,-15,24,-5,24,11);
+      g.bezierCurveTo(25,25,14,43,1,43);g.bezierCurveTo(0,35,0,5,0,-12);
+    });
+    g.beginPath();g.moveTo(15,-5);g.bezierCurveTo(21,11,15,27,10,33);
+    g.strokeStyle='#ac775548';g.lineWidth=1.6;g.stroke();
+    for(let index=0;index<29;index++) {
+      const x=3+(index*71%120)/10,y=-5+(index*83%430)/10;
+      specimenOval(g,x,y,.55,.63,0,male?'#bd7e4839':'#c08e6658');
+    }
+    if(flower) paintFlowerSpots(g,false);
+    g.restore();
+  }
+  specimenOutline(g,chest,dark,()=>{
+    g.moveTo(-22,-7);g.bezierCurveTo(-25,-18,-12,-33,0,-32);
+    g.bezierCurveTo(12,-33,25,-18,22,-7);g.quadraticCurveTo(0,-1,-22,-7);
+  });
+  specimenOval(g,0,-30,stag?(male?17:14):11,stag?11:9,0,chest,dark);
+  for(const side of [-1,1]) {
+    specimenOval(g,side*9,-32,2.1,2.6,0,'#11100d');
+    specimenLine(g,[[side*8,-34],[side*15,-37],[side*17,-42]],dark,1.5);
+    specimenOval(g,side*17,-42,2.3,1.4,side*.55,'#624939',dark);
+    if(stag&&male) {
+      g.save();g.scale(side,1);paintStagJaw(g,shell,dark,false);g.restore();
+    }
+  }
+  if(male&&!stag&&!flower) {
+    specimenOutline(g,shell,dark,()=>{
+      g.moveTo(-5,-34);g.quadraticCurveTo(-3,-47,-9,-57);
+      g.lineTo(-13,-65);g.lineTo(-7,-62);g.lineTo(-6,-68);g.lineTo(-2,-60);
+      g.quadraticCurveTo(0,-56,2,-60);
+      g.lineTo(6,-68);g.lineTo(7,-62);g.lineTo(13,-65);g.lineTo(9,-57);
+      g.quadraticCurveTo(3,-47,5,-34);g.quadraticCurveTo(0,-30,-5,-34);
+    });
+    specimenLine(g,[[0,-39],[0,-52],[-2,-56]],'#9b6847',1.4);
+    specimenOutline(g,chest,dark,()=>{
+      g.moveTo(-5,-21);g.quadraticCurveTo(-3,-30,-2,-38);
+      g.quadraticCurveTo(1,-40,3,-36);g.lineTo(5,-21);g.quadraticCurveTo(0,-18,-5,-21);
+    });
+  }
+  if(pose.action==='eat') {
+    const chew=Math.sin(pose.phase);
+    specimenLine(g,[[-3,-32],[-2-chew,-38],[0,-37],[2+chew,-38],[3,-32]],'#846247',1.7);
+  }
+}
+
+function paintMoth(g,bug,pose) {
+  const male=bug.sex==='수컷';
+  const flex=pose.action==='flutter'?.76+.24*Math.sin(pose.phase*1.45):1;
+  const wing=specimenGradient(g,0,-28,49,17,['#d1c2a7','#f8eed6','#c8b799']);
+  for(const side of [-1,1]) {
+    g.save();g.scale(side*flex,1);
+    specimenOval(g,23,13,23,14,-.34,'#e3d8be','#a89a81');
+    specimenOutline(g,wing,'#948468',()=>{
+      g.moveTo(2,-17);g.quadraticCurveTo(22,-35,53,-31);
+      g.bezierCurveTo(57,-19,53,-6,43,9);g.quadraticCurveTo(20,14,2,-4);
+    });
+    for(const offset of [0,6,11]) {
+      g.beginPath();g.moveTo(22+offset,-29);g.quadraticCurveTo(25+offset,-11,17+offset,7);
+      g.lineWidth=offset===6?1.7:.85;g.strokeStyle='#9e886363';g.stroke();
+    }
+    specimenLine(g,[[5,-14],[27,-16],[49,-23]],'#a593736f',.8);
+    specimenLine(g,[[8,-10],[25,-3],[45,3]],'#b6a1839e',.8);
+    specimenOval(g,34,-13,2.9,1.6,-.4,'#8b775375');
+    g.restore();
+  }
+  specimenOval(g,0,12,male?9:15,male?23:27,0,'#d7c9a9','#95846c');
+  for(let i=0;i<7;i++) {
+    const y=4+i*4;
+    specimenLine(g,[[-(male?6:10),y],[0,y+2],[male?6:10,y]],'#aa997d78',.85);
+  }
+  specimenOval(g,0,-9,12,13,0,'#e8dfc5','#a79577');
+  specimenOval(g,0,-19,7.5,7,0,'#ddd0b0','#968465');
+  for(const side of [-1,1]) {
+    specimenOval(g,side*5.6,-19,2.6,2.8,0,'#443a2c');
+    const base=side*3;
+    specimenLine(g,[[base,-22],[side*10,-33],[side*20,-40]],'#655846',1.35);
+    for(let branch=0;branch<8;branch++) {
+      const x=side*(5+branch*1.8),y=-25-branch*1.9,length=male?7:4;
+      specimenLine(g,[[x,y],[x+side*length,y+2]],'#8d775a',.85);
+      specimenLine(g,[[x,y],[x-side*length*.6,y-3]],'#9b8567',.7);
+    }
+  }
+}
+
+function paintLarva(g,bug,pose,plate=false) {
+  const silk=bug.kind==='silk';
+  const hatchling=silk&&bug.stage===0;
+  const walking=['crawl','forage','burrow'].includes(pose.action);
+  const movement=walking?Math.sin(pose.phase):0;
+  const feeding=pose.action==='eat'||pose.action==='forage'?Math.sin(pose.phase*1.8):0;
+  const extension=plate?0:pose.extension??.3;
+  const color=silkColors[silkId(bug)];
+  const colored=silk&&bug.stage===4&&bug.colorMeals>0;
+  const skinColors=hatchling?['#9e8373','#624940','#382824']
+    :colored?(bug.colorMeals===1?color.light:color.strong):['#fff8df','#e9d8ad','#bc9e72'];
+  const skin=specimenGradient(g,0,-25,0,27,skinColors);
+  const head=specimenGradient(g,0,-3,8,18,hatchling?['#795346','#51352c','#352522']:silk?['#eee1bd','#c6ac81','#a28561']:['#d4a066','#97613a','#593c29']);
+  const segments=[];
+  const count=silk?11:10;
+  const headAngle=-.91-(count-1)*.48;
+  const shiftX=plate?0:(38.8-Math.cos(headAngle)*30)*(1-extension);
+  const shiftY=plate?0:(5-Math.sin(headAngle)*26)*(1-extension);
+  for(let i=0;i<count;i++) {
+    const a=-.91-i*.48;
+    if(silk) {
+      segments.push({x:i*8.6-44,y:Math.sin(i*.53)*2+Math.sin(pose.phase-i*.6)*movement*1.45,angle:0});
+    } else {
+      const ratio=i/(count-1);
+      const ripple=walking?Math.sin(pose.phase-i*.71):0;
+      const stretchedX=-53+i*10.2+ripple*2.8;
+      const stretchedY=5+(1-ratio)**2*3+ripple*3.5;
+      const x=Math.cos(a)*30*(1-extension)+stretchedX*extension+shiftX;
+      const y=Math.sin(a)*26*(1-extension)+stretchedY*extension+shiftY;
+      segments.push({x,y,angle:Math.atan2(Math.cos(a),-Math.sin(a))*(1-extension)});
+    }
+  }
+  if(!silk) paintLarvalLegs(g,segments.slice(-3),pose,plate,walking,true);
+  for(let i=0;i<count;i++) {
+    const {x,y,angle}=segments[i];
+    const radius=silk?9+(i>0&&i<7?2:0):10+(i<6?3:0);
+    specimenOval(g,x,y,silk?7:radius,radius,angle,skin,'#a98b65');
+    specimenOval(g,x,y-2,radius*.53,radius*.29,angle,hatchling?'#d0b49a42':'#fff8e453');
+    if(hatchling) {
+      specimenLine(g,[[x-2,y-radius+2],[x-4,y-radius-2]],'#635044',.9);
+      specimenLine(g,[[x+2,y-radius+1],[x+4,y-radius-3]],'#635044',.9);
+    }
+    if(bug.kind==='flower') {
+      for(const offset of [-4,0,4]) specimenLine(g,[[x+offset,y-radius+2],[x+offset-1,y-radius-.5]],'#b69a64',.72);
+    }
+    if(i>0&&i<count-2) specimenOval(g,x+1.5,y+(silk?4:3),1.25,.88,angle,'#887353');
+    if(silk&&((i>=3&&i<=6)||i>=count-4)) {
+      const nearHead=i>=count-3;
+      const foot=[x+1,y+radius+2];
+      specimenLine(g,[[x,y+radius*.35],foot,[foot[0]+3,foot[1]+(nearHead?1:2)]],nearHead?'#987552':'#c8ab82',nearHead?2:3);
+    }
+  }
+  if(!silk) paintLarvalLegs(g,segments.slice(-3),pose,plate,walking,false);
+  const last=segments.at(-1);
+  const x=last.x+(silk?7:4)+feeding*1.4, y=last.y+(silk?0:1);
+  specimenOval(g,x,y,silk?7:9,silk?8:9,.15,head,'#755638');
+  specimenOval(g,x+4,y-2,1.6,1.35,0,'#503c2a');
+  specimenLine(g,[[x+5,y+4],[x+9,y+5+feeding*2],[x+8,y+2]],'#725037',2);
+}
+
+function paintLarvalLegs(g,thorax,pose,plate,walking,far) {
+  thorax.forEach(({x,y},index)=>{
+    const stride=walking?Math.sin(pose.phase+index*1.9+(far?Math.PI:0)):0;
+    const footX=x+(far?-5:4)+stride*5;
+    const footY=y+(far?16:19)-Math.max(0,stride)*5;
+    const tuckedX=x*.8+(far?0:4);
+    const tuckedY=y*.78+(far?-1:2);
+    const joint=plate?[tuckedX-2,tuckedY+3]:[footX-3,footY-4];
+    const toe=plate?[tuckedX,tuckedY]:[footX,footY];
+    specimenLine(g,[[x+(far?-2:0),y+(plate?1:6)],joint,toe,[toe[0]+(far?1:2.5),toe[1]-.2]],
+      far?'#8c6346':'#7b4c2e',far?2.6:2.2);
+    if(!far) specimenLine(g,[[joint[0],joint[1]],[toe[0],toe[1]]],'#bd9062',.8);
+  });
+}
+
+const pupaPalettes = {
+  beetle:[
+    ['#fff0c9','#ead4a0','#caa878','#b79565','#b09672'],
+    ['#ebba69','#cc9251','#996239','#94643d','#83513a'],
+    ['#c78547','#9b5934','#603a2b','#663b28','#301d1a']
+  ],
+  silk:[
+    ['#fbe8bd','#e9c88c','#b48e5c','#9e805a','#a09071'],
+    ['#d5a162','#9f6b40','#68432f','#795138','#714c3b'],
+    ['#a37551','#71472f','#4a2c23','#503728','#362421']
+  ]
+};
+function pupaColors(bug) {
+  const shades=pupaPalettes[bug.kind==='silk'?'silk':'beetle'];
+  const progress=Math.max(0,Math.min(2,bug.progress??0));
+  const index=Math.floor(progress);
+  const fraction=progress-index;
+  return shades[index].map((start,i)=>{
+    if(!fraction) return start;
+    const low=parseInt(start.slice(1),16);
+    const high=parseInt(shades[index+1][i].slice(1),16);
+    const channels=[16,8,0].map(shift=>{
+      const a=(low>>shift)&255;
+      const b=(high>>shift)&255;
+      return Math.round(a+(b-a)*fraction).toString(16).padStart(2,'0');
+    });
+    return '#'+channels.join('');
+  });
+}
+function paintPupa(g,bug,plate) {
+  const silk=bug.kind==='silk';
+  const [light,middle,dark,edge,eye]=pupaColors(bug);
+  const fill=specimenGradient(g,-20,-18,23,19,[light,middle,dark]);
+  if(plate&&silk) {
+    const cultivar=silkColors[silkId(bug)];
+    specimenOval(g,0,0,57,26,-.08,specimenGradient(g,0,-26,0,26,cultivar.shell),cultivar.edge);
+    for(let i=0;i<8;i++) specimenOval(g,0,i*4-14,51-i*.8,2,-.08,'#faedd480');
+  }
+  specimenOutline(g,fill,edge,()=>{
+    g.moveTo(-38,0);g.bezierCurveTo(-35,-14,-17,-21,2,-15);
+    g.bezierCurveTo(19,-23,40,-16,43,-2);
+    g.bezierCurveTo(38,10,26,15,7,15);g.bezierCurveTo(-12,22,-30,13,-38,0);
+  });
+  for(let i=0;i<7;i++) {
+    const x=i*5-31;
+    const span=8+i*.63;
+    g.beginPath();g.moveTo(x,-span);g.quadraticCurveTo(x+5,0,x,span);
+    g.lineWidth=.85;g.strokeStyle=edge;g.stroke();
+  }
+  if (silk) {
+    specimenOval(g,22,-3,12,8,-.36,middle,edge);
+    specimenLine(g,[[29,-8],[18,2],[30,5],[36,2]],dark,1.2);
+    specimenOval(g,34,-4,2.3,2,0,eye);
+    return;
+  }
+  const wing=specimenGradient(g,6,-10,12,20,[light,middle,eye]);
+  specimenOutline(g,wing,edge,()=>{
+    g.moveTo(26,-12);g.bezierCurveTo(16,-14,6,-7,-1,5);
+    g.bezierCurveTo(-4,12,1,19,10,18);g.quadraticCurveTo(24,12,26,-12);
+  });
+  for(let i=0;i<3;i++) {
+    const x=31-i*6;
+    specimenLine(g,[[x,-5-i*3],[x-10,0-i*3],[x-7,7-i*3],[x-2,5-i*3]],edge,2.65);
+    specimenLine(g,[[x-10,0-i*3],[x-7,7-i*3]],light,.9);
+  }
+  specimenOval(g,35,-8,9,8,-.35,fill,edge);
+  specimenOval(g,38,-9,2.6,2.2,0,eye);
+  if(bug.kind==='stag'&&bug.sex==='수컷') {
+    g.save();g.translate(3,3);paintStagJaw(g,fill,edge,true);g.restore();
+  } else if(bug.kind==='beetle'&&bug.sex==='수컷') {
+    specimenOutline(g,fill,edge,()=>{
+      g.moveTo(32,-13);g.quadraticCurveTo(44,-16,49,-24);
+      g.lineTo(56,-35);g.lineTo(58,-29);g.lineTo(64,-34);g.lineTo(62,-25);
+      g.bezierCurveTo(56,-14,49,-8,39,-7);g.quadraticCurveTo(34,-8,32,-13);
+    });
+    specimenLine(g,[[39,-13],[50,-20],[56,-28]],light,1.35);
+    specimenOutline(g,fill,edge,()=>{
+      g.moveTo(13,-16);g.quadraticCurveTo(17,-27,28,-27);
+      g.lineTo(31,-25);g.quadraticCurveTo(24,-22,23,-17);g.lineTo(13,-16);
+    });
+  }
+}
+
+function paintSideBeetle(g,bug,pose) {
+  const male=bug.sex==='수컷';
+  const stag=bug.kind==='stag';
+  const flower=bug.kind==='flower';
+  const flying=pose.action==='fly';
+  const walking=pose.action==='crawl';
+  const eating=pose.action==='eat';
+  const outline=stag?'#151619':flower?'#252720':'#2e211a';
+  const shell=specimenGradient(g,-8,-37,-8,6,stag?['#141416','#535154','#27272c','#151516']
+    :flower?['#28281f','#62614c','#444437','#22261e']:['#302016','#815639','#543526','#332219']);
+  const thorax=specimenGradient(g,12,-37,25,8,stag?['#141417','#45464a','#1f2022']
+    :flower?['#222720','#55594a','#262a21']:['#35271d','#795035','#2e2119']);
+  if(flying) {
+    const lift=Math.sin(pose.phase*1.55)*.35;
+    g.save();g.translate(-4,-21);g.rotate(.43+lift);
+    specimenOutline(g,'#dfbd8277','#956d48',()=>{
+      g.moveTo(0,0);g.bezierCurveTo(-15,-21,-47,-26,-59,-12);
+      g.bezierCurveTo(-61,3,-34,15,0,0);
+    });
+    specimenLine(g,[[0,0],[-27,-12],[-54,-14]],'#946f55',.9);
+    specimenLine(g,[[-18,-8],[-35,2],[-49,1]],'#ac8560',.65);
+    g.restore();
+  }
+  for(const far of [true,false]) {
+    const shift=far?-5:0;
+    for(let i=0;i<3;i++) {
+      const hip=-11+i*15;
+      const step=walking?Math.sin(pose.phase+i*Math.PI+(far?Math.PI:0)):0;
+      const foot=hip+[-22,-10,16][i]+step*8+shift;
+      const floor=14-(walking?Math.max(0,step)*5:0)+(flying?-5-i:0)+(far?-2:0);
+      const knee=hip+[-11,-4,14][i]+shift;
+      specimenLine(g,[[hip,-8],[knee,3],[foot,floor],[foot+5,floor]],far?'#574037':outline,far?2.4:3.6);
+      if(!far) specimenLine(g,[[knee,3],[foot,floor]],'#946747',.95);
+    }
+    if(far) {
+      specimenOval(g,-9,-8,36,13,.025,'#453024',outline);
+      g.save();g.translate(7,-20);
+      if(flying) g.rotate(.32+Math.sin(pose.phase)*.11);
+      specimenOutline(g,shell,outline,()=>{
+        g.moveTo(5,-7);g.bezierCurveTo(-2,-20,-32,-20,-47,-8);
+        g.bezierCurveTo(-61,2,-51,19,-39,21);
+        g.quadraticCurveTo(-19,26,5,14);g.quadraticCurveTo(13,3,5,-7);
+      });
+      g.beginPath();g.moveTo(-46,-1);g.bezierCurveTo(-37,-14,-12,-12,-2,-7);
+      g.strokeStyle='#bc875773';g.lineWidth=1.3;g.stroke();
+      for(let dot=0;dot<36;dot++) {
+        const x=-45+dot*67%48,y=-6+dot*41%25;
+        specimenOval(g,x,y,.55,.45,0,male?'#9e70433b':'#c08d6369');
+      }
+      if(flower) paintFlowerSpots(g,true);
+      g.restore();
+    }
+  }
+  specimenOutline(g,thorax,outline,()=>{
+    g.moveTo(-2,-11);g.bezierCurveTo(-5,-27,6,-39,19,-35);
+    g.bezierCurveTo(32,-34,36,-18,33,-8);g.quadraticCurveTo(20,-2,-2,-11);
+  });
+  g.save();g.translate(31,-10);
+  if(eating) g.rotate(.18+Math.sin(pose.phase)*.065);
+  specimenOval(g,stag?6:3,-3,stag?15:11,stag?11:9,-.21,thorax,outline);
+  specimenOval(g,7,-5,2.6,2.5,0,'#171412');
+  specimenOval(g,7.5,-5.8,.65,.55,0,'#ae896e');
+  specimenLine(g,[[9,1],[15,-2],[18,-6]],outline,1.35);
+  specimenOval(g,18,-6,3.1,1.4,-.42,'#74523b',outline);
+  if(stag&&male) paintStagJaw(g,shell,outline,true);
+  if(male&&!stag&&!flower) {
+    specimenOutline(g,shell,outline,()=>{
+      g.moveTo(2,-9);g.bezierCurveTo(12,-13,23,-14,29,-25);
+      g.lineTo(33,-34);g.lineTo(35,-28);g.lineTo(41,-33);g.lineTo(39,-25);
+      g.bezierCurveTo(34,-14,25,-6,9,-5);g.quadraticCurveTo(4,-5,2,-9);
+    });
+    specimenLine(g,[[10,-10],[23,-14],[32,-23]],'#a56f48',1);
+  }
+  g.restore();
+  if(male&&!stag&&!flower) {
+    specimenOutline(g,thorax,outline,()=>{
+      g.moveTo(10,-29);g.quadraticCurveTo(12,-41,26,-43);
+      g.lineTo(29,-41);g.quadraticCurveTo(20,-39,20,-33);g.lineTo(10,-29);
+    });
+  }
+}
+
+function paintSideMoth(g,bug,pose) {
+  const male=bug.sex==='수컷';
+  const wing=specimenGradient(g,-30,-31,14,8,['#e9dec3','#f5ebd4','#bda984']);
+  const lift=pose.action==='flutter'?.54+.25*Math.sin(pose.phase*1.42):0;
+  const step=pose.action==='crawl'?Math.sin(pose.phase)*3:0;
+  specimenOval(g,-14,-6,male?27:32,male?8:12,-.06,'#d7c6a5','#a79572');
+  for(let i=0;i<3;i++) {
+    const x=i*7;
+    specimenLine(g,[[x,-5],[x+6,i-2],[x+13+step*(i===1?-1:1),12]],'#76664e',1.4);
+  }
+  g.save();g.translate(10,-13);g.rotate(lift);
+  if(pose.action==='dry') g.scale(.58+.42*pose.unfurl,.69+.31*pose.unfurl);
+  specimenOutline(g,wing,'#a18b69',()=>{
+    g.moveTo(5,-3);g.bezierCurveTo(-8,-28,-27,-26,-53,-15);
+    g.bezierCurveTo(-61,-11,-56,-1,-44,7);g.quadraticCurveTo(-16,13,5,-3);
+  });
+  for(const offset of [0,7,13]) {
+    g.beginPath();g.moveTo(-50+offset,-16);g.quadraticCurveTo(-39+offset,-7,-44+offset,7);
+    g.lineWidth=offset===7?1.6:.8;g.strokeStyle='#a8946f80';g.stroke();
+  }
+  specimenLine(g,[[1,-4],[-20,-10],[-46,-13]],'#ad9a786f',.8);
+  specimenOval(g,-33,-11,2.8,1.45,-.22,'#9a8462');
+  g.restore();
+  specimenOval(g,13,-13,10,11,-.14,'#e9e0c7','#9f8c6f');
+  specimenOval(g,23,-13,7,7,0,'#ded0ac','#958165');
+  specimenOval(g,26,-14,2.1,2.6,0,'#483c2d');
+  specimenLine(g,[[25,-19],[32,-29],[44,-34]],'#705d45',1.3);
+  for(let i=0;i<7;i++) {
+    const x=28+i*2.45,y=-23-i*1.7;
+    specimenLine(g,[[x,y],[x-1,y-(male?5:2.6)]],'#9a835e',.72);
+    specimenLine(g,[[x,y],[x+4,y+1.15]],'#9a835e',.72);
+  }
+}
+
+function drawInsect(bug,pose,g=ctx,plate=false) {
+  const spec=species[bug.kind];
+  const adult=bug.stage===spec.instars+1;
+  g.save();
+  g.translate(pose.x,pose.y);
+  if(plate) g.scale(1.24,1.24);
+  if(adult) {
+    const scale=plate?1:.66+(bug.size||spec.sizes[bug.sex][0])/spec.sizes[bug.sex][1]*.38;
+    g.scale(scale,scale);
+    if(bug.kind==='stag') g.scale(plate?.94:1.04,plate?1.06:.83);
+    if(bug.kind==='flower') g.scale(plate?1:.82,plate?.95:.8);
+    if(plate) {
+      if(bug.kind==='silk') paintMoth(g,bug,pose);else paintBeetle(g,bug,pose);
+    } else {
+      g.scale(pose.facing,1);
+      if(pose.action==='fly') g.rotate(-.15);
+      if(bug.kind==='silk') paintSideMoth(g,bug,pose);else paintSideBeetle(g,bug,pose);
+    }
+  } else if(bug.stage===spec.instars) {
+    paintPupa(g,bug,plate);
+  } else {
+    const scale=.64+bug.stage*(bug.kind==='silk'?.10:.15);
+    const backCrawl=bug.kind==='flower'&&!plate&&['crawl','forage','burrow'].includes(pose.action);
+    g.scale(pose.facing*scale,backCrawl?-scale:scale);
+    paintLarva(g,bug,pose,plate);
+  }
+  g.restore();
+}
+function makeScene(bug,now) {
+  const {kind,stage} = bug;
+  const silk = kind === 'silk';
+  const pupa = stage === species[kind].instars;
+  const adult = isAdult();
+  const supplied = game.floor?.kind==='wood';
+  const food = careNeeds(bug).food;
+  const eating = food && nutrition(food);
+  const ground = !adult&&!silk&&supplied ? 260 : 209;
+  const home = pupa ? 312 : 235;
+  const dish=eating ? (food==='wood'?352:adult?482:465) : 385;
+  const phases=pupa ? [] : [
+    {action:'rest',to:home,ms:1000,extension:.25},
+    {action:'crawl',to:dish,ms:adult?2800:4300,extension:.92},
+    {action:eating?'eat':'rest',to:dish,ms:2200,extension:.76},
+    {action:adult&&!silk?'fly':'crawl',to:home,ms:adult&&!silk?2600:4200,extension:.57}
+  ];
+  if(adult&&silk) phases.push({action:'flutter',to:home,ms:950});
+  const duration=phases.reduce((sum,step)=>sum+step.ms,0);
+  return {bug,stage,ground,home,phases,duration,food,eating,started:now,pupa};
+}
+function currentPose(now) {
+  const bug=game.bug;
+  if(!bug) {scene=null;return null;}
+  if(silkEmergence?.bug===bug) {
+    const elapsed=Math.max(0,now-silkEmergence.started);
+    if(elapsed<3700) {
+      const motion=reducedMotion.matches?1:Math.min(1,elapsed/1000);
+      const unfurl=reducedMotion.matches?1:Math.min(1,elapsed/3200);
+      return {x:297-62*motion,y:209,ground:209,action:'dry',facing:-1,phase:0,unfurl};
+    }
+    silkEmergence=null;
+  }
+  const {food}=careNeeds(bug);
+  const eating=food&&nutrition(food);
+  const ground=!isAdult()&&bug.kind!=='silk'&&game.floor?.kind==='wood'?260:209;
+  if(!scene||scene.bug!==bug||scene.stage!==bug.stage||scene.ground!==ground||scene.food!==food||scene.eating!==eating) {
+    scene=makeScene(bug,now);
+  }
+  const elapsed=Math.max(0,now-scene.started);
+  if(scene.pupa) {
+    const building=bug.progress===0 ? Math.min(1,elapsed/3400) : 1;
+    return {x:scene.home,y:scene.ground,ground,action:building===1?'pupa':bug.kind==='silk'?'spin':'dig',
+      building,phase:reducedMotion.matches?0:elapsed/100,facing:1};
+  }
+  let remaining=elapsed%scene.duration;
+  let from=scene.home;
+  let extension=.57;
+  for(const step of scene.phases) {
+    if(remaining<step.ms) {
+      const fraction=reducedMotion.matches?.5:remaining/step.ms;
+      const digging=ground>240&&step.action==='crawl';
+      const height=step.action==='fly'?Math.sin(Math.PI*fraction)*95:digging?-Math.sin(Math.PI*fraction)*7:0;
+      const action=digging?(eating?'forage':'burrow'):step.action;
+      return {x:from+(step.to-from)*fraction,y:ground-height,ground,action,
+        extension:extension+((step.extension??extension)-extension)*fraction,
+        phase:reducedMotion.matches?0:elapsed/78,facing:step.to<from?-1:1};
+    }
+    remaining-=step.ms;
+    from=step.to;
+    extension=step.extension??extension;
+  }
+}
+function drawPupa(bug,pose) {
+  const {x,y,building,phase,action}=pose;
+  const silk=bug.kind==='silk';
+  const cultivar=silkColors[silkId(bug)];
+  if (action==='pupa') {
+    const casing=silk?specimenGradient(ctx,x,y-22,x,y+27,cultivar.shell):'#503729';
+    if(bug.kind==='flower') drawEarthenCocoon(ctx,x,y,1.25,false);
+    else oval(x+(silk?0:7),y+(silk?3:-4),silk?62:77,silk?27:36,0,casing,silk?cultivar.edge:undefined);
+    drawInsect(bug,pose);
+    return;
+  }
+  oval(x,y+4,26+36*building,10+17*building,0,silk?cultivar.shell[1]:'#5d4433');
+  const wobble=Math.sin(phase);
+  ctx.save();ctx.translate(x-4+wobble*2,y-4);ctx.scale(.71,.71);
+  paintLarva(ctx,bug,{phase,action:'crawl',extension:.27});
+  ctx.restore();
+  for(let i=0;i<6;i++){
+    const offset=(i-2.5)*12;
+    if(silk) line([[x+offset-8,y-11],[x+offset+wobble*3,y],[x+offset+7,y+10]],cultivar.shell[0],1.7);
+    else oval(x+offset,y-20+Math.sin(phase+i)*7,2+i%3,2,0,'#c39a71');
+  }
+}
+
+function drawSawdust(bug,pose,foreground) {
+  const {action,x,y,phase,facing,extension}=pose;
+  if(pose.ground<240||!['forage','burrow','eat'].includes(action)) return;
+  const scale=.64+bug.stage*.15;
+  if(!foreground) {
+    const length=32+24*extension;
+    oval(x-facing*10,y+5,length*scale,13*scale,facing*.09,'#52372754');
+    return;
+  }
+  const mouth=x+facing*51*scale;
+  for(let i=0;i<9;i++) {
+    const travel=(phase*.09+i/9)%1;
+    const chipX=mouth+facing*(i%3===0?-1:1)*(3+18*travel);
+    const chipY=y+8-Math.sin(Math.PI*travel)*(5+i%4*3);
+    oval(chipX,chipY,1.5+i%3*.5,.7+i%2*.5,i+travel*3,i%2?'#c7a078':'#583c2a');
+  }
+}
+
+function drawMulberry(cut) {
+  ctx.save();
+  ctx.translate(511,220);
+  if(cut) {
+    for(const [x,y,angle] of [[-19,1,-.25],[-6,2,.22],[7,-5,-.16],[16,2,.26]]) {
+      ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+      specimenOutline(ctx,'#72924d','#4f6e38',()=>{
+        ctx.moveTo(-8,3);ctx.lineTo(-6,-4);ctx.lineTo(5,-5);ctx.lineTo(8,3);ctx.lineTo(2,6);
+      });
+      line([[-5,3],[4,-2]],'#b0bd77',.9);
+      ctx.restore();
+    }
+  } else {
+    specimenOutline(ctx,'#658b48','#476b3c',()=>{
+      ctx.moveTo(-34,-1);ctx.lineTo(-26,-7);ctx.lineTo(-18,-7);ctx.lineTo(-16,-11);
+      ctx.lineTo(-7,-9);ctx.lineTo(-2,-13);ctx.lineTo(8,-9);ctx.lineTo(16,-12);
+      ctx.quadraticCurveTo(26,-9,22,-2);ctx.quadraticCurveTo(29,5,18,8);
+      ctx.lineTo(10,7);ctx.lineTo(7,10);ctx.lineTo(0,7);ctx.lineTo(-6,9);
+      ctx.lineTo(-16,5);ctx.lineTo(-20,7);ctx.lineTo(-28,2);
+    });
+    line([[-32,-1],[-8,-1],[17,0],[28,3]],'#bdd397',1.25);
+    for(const x of [-18,-7,4,15]) line([[x,-1],[x+5,-7]],'#a8bd80',.75);
+  }
+  ctx.restore();
+}
+function drawCocoon(g,x,y,scale=1,variety='white',empty=false) {
+  const cultivar=silkColors[variety]??silkColors.white;
+  g.save();g.translate(x,y);g.rotate(-.14);g.scale(scale,scale);
+  const silk=specimenGradient(g,-4,-11,3,11,cultivar.shell);
+  specimenOval(g,0,0,29,10.5,0,silk,cultivar.edge);
+  for(const i of [-6,-3,1,4,7]) {
+    g.beginPath();g.moveTo(-21,i);g.quadraticCurveTo(1,i-3,24,i*.53);
+    g.lineWidth=.65;g.strokeStyle=cultivar.shell[0]+'90';g.stroke();
+  }
+  if(empty) specimenOval(g,-24,-.2,6.2,5.8,-.24,'#806745',cultivar.shell[0]);
+  g.restore();
+}
+function drawEmptyCocoon(g,x,y,scale=1,variety='white') {
+  drawCocoon(g,x,y,scale,variety,true);
+}
+
+function drawPupalShell(g,x,y,scale=1) {
+  g.save();g.translate(x,y);g.rotate(.15);g.scale(scale,scale);
+  const amber=specimenGradient(g,-6,-10,1,10,['#ce9b5f','#a7673b','#734b32']);
+  specimenOutline(g,amber,'#704a31',()=>{
+    g.moveTo(-29,1);g.bezierCurveTo(-25,-9,-13,-15,2,-12);
+    g.lineTo(14,-14);g.lineTo(18,-8);g.lineTo(27,-11);
+    g.lineTo(24,-4);g.lineTo(32,2);g.lineTo(25,9);
+    g.bezierCurveTo(12,18,-12,15,-29,1);
+  });
+  specimenOval(g,19,-4,9.1,5.4,-.26,'#513229','#b7814b');
+  for(let i=0;i<6;i++) {
+    const x=-24+i*5;
+    g.beginPath();g.moveTo(x,-5-i*.9);g.quadraticCurveTo(x+5,1,x,6+i);
+    g.strokeStyle='#704a34';g.lineWidth=.85;g.stroke();
+  }
+  specimenLine(g,[[0,-11],[7,-3],[14,-2],[20,5],[29,4]],'#d5ae70',1.05);
+  g.restore();
+}
+function drawEarthenCocoon(g,x,y,scale=1,empty=true) {
+  g.save();g.translate(x,y);g.rotate(-.16);g.scale(scale,scale);
+  const shell=specimenGradient(g,0,-19,0,19,['#ac855d','#8a633e','#594231']);
+  specimenOval(g,0,0,37,17,0,shell,'#51392b');
+  for(let i=0;i<34;i++) {
+    const t=i*2.4,d=(i%5+1)/5;
+    specimenOval(g,Math.cos(t)*32*d,Math.sin(t)*15*d,1.5+i%2,.8,t,i%2?'#be986c':'#684933');
+  }
+  if(empty) specimenOval(g,27,-.5,8.5,10.7,-.34,'#3e2a22','#a07852');
+  g.restore();
+}
+
+function draw(now=performance.now()) {
+  const w=660,h=365;
+  const sky=ctx.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,'#c4d7ae');sky.addColorStop(1,'#e4e4b6');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+  oval(510,82,51,51,0,'#f2e6a6');
+  for(let i=0;i<8;i++) oval(10+i*99,187+(i%3)*18,78,59,(i%2-.5)*.8,'#a6bb93');
+  ctx.fillStyle='#73593d';ctx.fillRect(0,316,w,49);
+  ctx.fillStyle='#a18162';ctx.fillRect(0,316,w,6);
+  ctx.fillStyle='#eef6d52c';ctx.fillRect(34,31,592,269);
+  const hasWood=game.floor?.kind==='wood';
+  ctx.fillStyle=hasWood?'#866345':game.floor?'#eee3ca':'#b9b9a2';ctx.fillRect(36,221,588,78);
+  for(let i=0;i<96;i++) {
+    const x=47+i*71%565,y=226+i*i*23%67;
+    oval(x,y,1.5+i%3,.75+i%2,i%5,hasWood?(i%2?'#a6825d':'#61482e'):'#938d7660');
+  }
+  if(game.bark) {
+    const spot={left:145,center:330,right:515}[game.bark];
+    oval(spot,224,57,17,0,'#745537','#57462f');oval(spot-30,218,20,8,-.2,'#997450');
+    line([[spot-40,225],[spot+7,216],[spot+37,222]],'#b68f66',2);
+  }
+  const bug=game.bug;
+  const selectedFood=bug?careNeeds(bug).food:null;
+  const visibleFood=game.food?.left>0&&selectedFood===game.food.kind;
+  if(visibleFood&&game.food.kind==='leaf') {
+    drawMulberry(bug.stage<3);
+  } else if(visibleFood&&game.food.kind==='jelly') {
+    oval(511,226,35,9,0,'#ba9e70','#876c4b');
+    oval(511,220,17,9,-.12,'#eeb990');
+  } else if(visibleFood&&game.food.kind==='banana') {
+    oval(511,226,35,9,0,'#ba9e70','#876c4b');
+    specimenOutline(ctx,'#f4dd91','#af8743',()=>{
+      ctx.moveTo(492,216);ctx.quadraticCurveTo(511,228,529,212);
+      ctx.lineTo(531,215);ctx.quadraticCurveTo(516,233,497,226);ctx.lineTo(492,216);
+    });
+  } else if(products[selectedFood]?.dye) {
+    const ration=silkColors[products[selectedFood].dye];
+    for(const [x,y] of [[493,221],[511,220],[530,221]]) {
+      oval(x,y,10,6,-.15,ration.shell[1],ration.edge);
+      oval(x-2,y-1.5,5,2,-.18,ration.shell[0]);
+    }
+  }
+  const trace=availableTrace(bug);
+  if(trace) {
+    const y=bug.kind!=='silk'&&hasWood?262:213;
+    if(y===262) oval(314,261,54,19,0,'#5a4031');
+    if(bug.kind==='flower') trace.draw(ctx,314,y);
+    else trace.draw(ctx,314,y,1,silkId(bug));
+  }
+  const pose=currentPose(now);
+  const behavior=id('behavior');
+  behavior.hidden=!pose;
+  if(pose) {
+    const label=bug?.kind==='flower'&&['crawl','forage','burrow'].includes(pose.action)
+      ? '등을 대고 꿈틀거리며 이동 중' : behaviorLabels[pose.action];
+    if(behavior.textContent!==label) behavior.textContent=label;
+    oval(pose.x,pose.ground+(pose.ground>240?16:13),pose.action==='fly'?23:41,pose.ground>240?6:3,0,'#52453245');
+    if(pose.building!==undefined) drawPupa(game.bug,pose);
+    else {
+      drawSawdust(game.bug,pose,false);
+      drawInsect(game.bug,pose);
+      drawSawdust(game.bug,pose,true);
+    }
+  }
+  ctx.strokeStyle='#526b57';ctx.lineWidth=4;ctx.strokeRect(34,31,592,269);
+  line([[39,32],[620,32]],'#f6f7d6',3);
+  line([[48,65],[48,170]],'#f8f9e078',6);
+  line([[610,85],[610,176]],'#f8f9e078',5);
+  ctx.fillStyle='#415749';ctx.fillRect(24,22,612,13);ctx.fillRect(26,296,608,10);
+}
+for(const button of tabs) button.addEventListener('click',()=>changeTab(button.dataset.tab));
+for(const button of shopTabs) button.addEventListener('click',()=>{
+  shopCategory=button.dataset.shopCategory;
+  shopMessage='';
+  renderShop();
+});
+observe();
+render();
+function animate(now) {
+  if(tab==='care' && game.bug && !document.hidden && now-lastPaint>=32) {
+    draw(now);
+    lastPaint=now;
+  }
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+</script></body></html>
