@@ -30,16 +30,26 @@ nav{display:flex;gap:6px;margin:0 0 12px}button{background:#f3f1e4;border:1px so
 .shop-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
 .shop-tabs button{min-height:36px;padding:5px 11px;font-size:.92em}
 .menu-bar,.sound-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.menu-bar{justify-content:space-between;margin-bottom:12px}.menu-bar nav{margin:0}.sound-controls button{font-size:.85em;min-height:34px;padding:5px 8px}.sound-controls button[aria-pressed=true]{background:#e1e8d4;border-color:#a4b69c;color:var(--green)}
+#testLinks{margin-bottom:12px;gap:12px}#testLinks a{color:var(--green);font-size:.85em;padding:4px}#starter .hint{margin-top:4px}
 @media(max-width:710px){.layout{grid-template-columns:1fr}header{align-items:start}.panel{padding:11px}.tank{padding:0}}
 </style>
 </head>
 <body><main>
 <header><div><h1>작은 곤충 사육일지</h1><p class="subtitle">한 마리씩 돌보고, 성장하는 모습을 도감에 남겨요.</p></div><span class="wallet"><span id="coins">0</span> 코인</span></header>
-<div class="menu-bar"><nav aria-label="게임 메뉴"><button type="button" data-tab="care">사육통</button><button type="button" data-tab="shop">상점</button><button type="button" data-tab="book">도감</button></nav>
- <div class="sound-controls" role="group" aria-label="소리 설정"><button type="button" id="musicToggle" aria-pressed="false">BGM 꺼짐</button><button type="button" id="effectsToggle" aria-pressed="false">효과음 꺼짐</button></div></div>
+<div class="menu-bar"><nav id="gameNav" aria-label="게임 메뉴"><button type="button" data-tab="care">사육통</button><button type="button" data-tab="shop">상점</button><button type="button" data-tab="book">도감</button></nav>
+ <div class="sound-controls" role="group" aria-label="소리 설정"><button type="button" id="musicToggle" aria-pressed="true">BGM 켜짐</button><button type="button" id="effectsToggle" aria-pressed="true">효과음 켜짐</button></div></div>
+<div id="testLinks" class="actions" hidden>
+ <a id="startTest" href="?test=1">새 테스트 시작</a>
+ <a id="returnToGame" href="?" hidden>일반 게임으로 돌아가기</a>
+</div>
+<section id="starter" class="panel" hidden>
+ <h2>첫 곤충 고르기</h2>
+ <p id="starterHint" class="hint"></p>
+ <div class="items" id="starterChoices"></div>
+</section>
 <section id="care" class="layout">
  <article class="panel tank"><canvas id="scene" width="660" height="365" aria-label="현재 사육 중인 곤충과 사육통"></canvas>
- <div class="tankfoot"><div class="row"><h2 id="tankTitle"></h2><span class="stage" id="day"></span></div><div id="dots" class="dots"></div><p id="behavior" class="hint" hidden></p><p id="msg" role="status"></p><div id="next" class="actions"></div></div></article>
+ <div class="tankfoot"><div class="row"><h2 id="tankTitle" tabindex="-1"></h2><span class="stage" id="day"></span></div><div id="dots" class="dots"></div><p id="behavior" class="hint" hidden></p><p id="msg" role="status"></p><div id="next" class="actions"></div></div></article>
  <aside class="panel"><h2>사육 카드</h2><div id="card" class="care"></div></aside>
 </section>
 <section id="shop" class="panel" hidden>
@@ -70,7 +80,16 @@ const species = {
     shopHint:'수컷이 우화하면 앞쪽으로 길게 뻗은 큰턱을 볼 수 있어요.'},
   hercules:{name:'헤라클레스장수풍뎅이',price:55,sale:109,instars:3,days:[1,3,4,3],substrate:'wood',adultFood:'banana',pupaSex:true,
     headShape:'twinHorns',juvenile:[24,27,65,80],adult:[23,27,60,83],sizes:{'암컷':[48,75],'수컷':[62,160]},
-    shopHint:'성충은 바나나를 먹어요. 수컷의 딱지날개는 습도가 높으면 어두워져요.'}
+    shopHint:'성충은 바나나를 먹어요. 수컷의 딱지날개는 습도가 높으면 어두워져요.'},
+  antlion:{name:'개미귀신',adultName:'명주잠자리',price:24,sale:61,instars:3,days:[1,2,2,3],substrate:'sand',youngFood:'ants',adultFood:'nectar',
+    juvenile:[23,29,40,58],adult:[23,29,45,65],sizes:{'암컷':[28,39],'수컷':[26,36]},
+    shopHint:'마른 모래에 뒤로 파고들어 깔때기 함정을 만들어요.'},
+  mantis:{name:'사마귀',price:33,sale:77,instars:6,days:[1,1,1,1,1,1],substrate:'paper',youngFood:'prey',adultFood:'prey',nymph:true,
+    juvenile:[23,28,55,75],adult:[23,28,50,73],sizes:{'암컷':[68,85],'수컷':[65,80]},
+    shopHint:'약충부터 작은 곤충을 잡아먹고, 여러 번 탈피하면 성충이 돼요.'},
+  cricket:{name:'쌍별귀뚜라미',price:22,sale:57,instars:7,days:[1,1,1,1,1,1,1],substrate:'paper',youngFood:'grain',adultFood:'grain',nymph:true,
+    juvenile:[24,30,45,68],adult:[23,30,42,68],sizes:{'암컷':[25,29],'수컷':[24,28]},
+    shopHint:'굵은 뒷다리로 뛰어다니고, 성충 수컷은 날개를 비벼 울어요.'}
 };
 const silkColors = {
   white:{name:'백옥잠',color:'흰색',shell:['#fff9e5','#e9dfbd','#bcac84'],edge:'#a89c7e'},
@@ -87,9 +106,15 @@ function silkId(bug) {
   return Object.hasOwn(silkColors,color) ? color : 'white';
 }
 function insectName(bug) {
-  return species[bug.kind].name;
+  const spec=species[bug.kind];
+  return bug.stage===adultStage(spec)?spec.adultName??spec.name:spec.name;
 }
 const products = {
+  sand:{name:'마른 모래',price:6,category:'supplies',how:'개미귀신이 깔때기 함정을 팔 수 있는 바닥재예요.'},
+  ants:{name:'먹이 개미',price:5,category:'supplies',how:'개미귀신 함정에 들어가는 작은 먹이예요. 3일분.'},
+  nectar:{name:'당액 먹이',price:5,category:'supplies',how:'게임 속 명주잠자리 성충용 먹이예요. 3일분.'},
+  prey:{name:'작은 먹이곤충',price:6,category:'supplies',how:'사마귀가 앞다리로 잡는 작은 먹이예요. 3일분.'},
+  grain:{name:'곡물 배합사료',price:5,category:'supplies',how:'쌍별귀뚜라미 약충과 성충이 먹어요. 3일분.'},
   wood:{name:'발효톱밥',price:8,category:'supplies',how:'딱정벌레 유충의 바닥재 겸 먹이. 한 번 깔면 4일 써요.'},
   paper:{name:'사육용 종이',price:6,category:'supplies',how:'누에를 키울 때 까는 바닥재예요.'},
   jelly:{name:'곤충 젤리',price:5,category:'supplies',how:'장수풍뎅이, 왕사슴벌레, 넓적사슴벌레 성충 먹이. 한 개로 3일 써요.'},
@@ -100,9 +125,22 @@ const products = {
   bark:{name:'나무껍질',price:14,category:'decor',how:'사육통의 왼쪽·가운데·오른쪽에 놓을 수 있어요.'}
 };
 const fieldNotes = {
+  antlion:{latin:'Myrmeleon sp.',source:'텍사스 A&M · 개미귀신의 생태',url:'https://texasinsects.tamu.edu/neuroptera/antlion/',
+    larva:'넓적한 몸과 낫처럼 굽은 턱으로 모래 함정에 떨어진 개미를 잡아요.',
+    pupa:'모래알을 실로 붙여 만든 둥근 고치 속에서 번데기가 돼요.',
+    '암컷':'명주잠자리 성충은 가느다란 배와 그물맥이 있는 날개가 있어요.',
+    '수컷':'명주잠자리 성충은 가느다란 배와 그물맥이 있는 날개가 있어요.'},
+  mantis:{latin:'Tenodera angustipennis',source:'농촌진흥청 · 사마귀',url:'https://genebank.rda.go.kr/industInsectIlustbView.do?CNTNT_NO=2-4&IlustbNo=49',
+    larva:'약충은 날개가 작거나 없고, 접어 둔 앞다리를 뻗어 먹이를 붙잡아요.',
+    '암컷':'배가 넓고 몸집이 큰 편이에요. 삼각형 머리와 접히는 앞다리가 보여요.',
+    '수컷':'가느다란 몸통과 길게 뻗은 더듬이가 보여요.'},
+  cricket:{latin:'Gryllus bimaculatus',source:'농촌진흥청 · 쌍별귀뚜라미',url:'https://genebank.rda.go.kr/industInsectIlustbView.do?CNTNT_NO=2-4&IlustbNo=51',
+    larva:'약충도 긴 더듬이와 굵은 뒷다리가 있어요. 탈피를 거치며 날개가 자라요.',
+    '암컷':'앞날개 기부에 옅은 점이 있고 배 끝에 긴 산란관이 있어요.',
+    '수컷':'앞날개 기부에 옅은 점이 있고 날개를 비벼 울어요.'},
   beetle:{latin:'Trypoxylus dichotomus',source:'서울대공원 · 장수풍뎅이',url:'https://grandpark.seoul.go.kr/animal/animalView/ko/S001002002003.do?idx=2078',
     larva:'굽은 유백색 몸과 갈색 머리. 머리 가까이에 작은 가슴다리 세 쌍이 있어요.',
-    pupa:'톱밥 속 번데기방에 들어 있어요. 갓 번데기가 됐을 때는 옅고, 우화가 가까워지면 눈과 날개 자리부터 짙어져요.',
+    pupa:'톱밥 속 번데기방에 있어요. 갓 번데기가 됐을 때는 색이 옅고, 우화가 가까워지면 몸빛이 짙어져요.',
     '암컷':'머리에 큰 뿔이 없고, 어두운 타원형 등과 딱지날개의 이음선이 보여요.',
     '수컷':'머리 앞쪽으로 길게 뻗은 뿔의 끝이 갈라지고, 가슴에도 짧은 돌기가 있어요.'},
   stag:{latin:'Dorcus hopei',source:'농촌진흥청 · 왕사슴벌레',url:'https://genebank.rda.go.kr/PB/jw/breedView.bo?page=1&species_id=ZO1EC0003&use_kind=null',
@@ -134,6 +172,8 @@ const beetleTrace = {id:'pupal-shell',recordKey:'pupalShell',pickedKey:'pupalShe
   description:'우화하면서 번데기 자리에 남긴 빈 허물이에요.',draw:drawPupalShell};
 const emergenceTraces = {
   beetle:beetleTrace,stag:beetleTrace,titan:beetleTrace,hercules:beetleTrace,
+  antlion:{id:'sand-cocoon',recordKey:'sandCocoon',pickedKey:'sandCocoonPicked',label:'모래 고치',object:'빈 모래 고치',
+    description:'모래알을 붙여 만든 둥근 고치예요. 성충이 나온 구멍이 보여요.',draw:drawSandCocoon},
   flower:{id:'earthen-cocoon',recordKey:'earthenCocoon',pickedKey:'earthenCocoonPicked',label:'톱밥 고치',object:'빈 톱밥 고치를',
     description:'유충이 톱밥을 이용해 만들었던 단단한 고치예요. 우화한 성충이 나온 자리가 남아 있어요.',draw:drawEarthenCocoon},
   silk:{id:'empty-cocoon',recordKey:'emptyCocoon',pickedKey:'cocoonPicked',label:'빈 고치',object:'빈 고치를',
@@ -148,10 +188,14 @@ let burrowLarva;
 const tabs = [...document.querySelectorAll('[data-tab]')];
 const shopTabs = [...document.querySelectorAll('[data-shop-category]')];
 const storageKey = 'small-insect-journal-v1';
+const testMode = new URLSearchParams(window.location?.search).get('test')==='1';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const behaviorLabels = {
   crawl:'기어가는 중', eat:'먹이 먹는 중', rest:'쉬는 중',
   forage:'톱밥을 파고 먹으며 이동 중', burrow:'톱밥을 헤치며 이동 중',
+  emerge:'번데기방에서 톱밥 위로 올라오는 중',
+  pitDig:'뒤로 돌며 모래 함정을 파는 중',pitWait:'모래 속에 숨어 먹이를 기다리는 중',
+  stalk:'앞다리를 접고 먹이에 다가가는 중',hop:'뒷다리로 뛰는 중',chirp:'날개를 비벼 우는 중',
   dry:'고치에서 나와 날개를 말리는 중',
   fly:'날아오르는 중', flutter:'날개를 펴는 중',
   dig:'번데기방 만드는 중', spin:'고치 짓는 중', pupa:'번데기로 쉬는 중'
@@ -165,6 +209,60 @@ const larvalGaits = {
   flower:{stride:13,period:710,rest:1400,range:98,thrust:.71,depth:1,legLift:0},
   silk:{stride:11,period:960,rest:2800,range:88,thrust:.52,depth:0,pitch:0,legLift:4}
 };
+// Display proportions based on the reported sizes and photos of the different instars.
+// These scales are tuned for the tank canvas and are not millimetre measurements.
+const pixelsPerMillimetre=1.5;
+// Stage lengths are representative values in millimetres. Where measurements are
+// incomplete, interpolate for the game; these are not specimen records.
+const insectLengths={
+  beetle:{young:[9,26,60],youngArt:110,pupa:[48,57,52,67],pupaArt:[81,102],adultArt:[97,122],plateArt:[88,115]},
+  silk:{young:[3,8,16,35,73],youngArt:98,pupa:[23,29,21,26],pupaArt:[81,81],cocoon:[32,58],adultArt:[61,62],plateArt:[56,56]},
+  stag:{young:[6,20,55],youngArt:109,pupa:[25,42,34,57],pupaArt:[81,92],adultArt:[103,128],plateArt:[82,110]},
+  titan:{young:[7,23,60],youngArt:110,pupa:[28,44,39,65],pupaArt:[81,114],adultArt:[103,142],plateArt:[82,126]},
+  flower:{young:[5,14,31],youngArt:96,pupa:[17,23,17,23],pupaArt:[81,81],cocoon:[27,74],adultArt:[97,97],plateArt:[81,81]},
+  hercules:{young:[16,40,115],youngArt:114,pupa:[66,78,78,128],pupaArt:[81,110],adultArt:[97,148],plateArt:[88,126]},
+  antlion:{young:[2.8,6,12],youngArt:73,pupa:[9,10,9,10],pupaArt:[46,46],cocoon:[10,46],adultArt:[68,68],plateArt:[68,68]},
+  mantis:{young:[8,11,15,22,34,51],youngArt:88,adultArt:[88,88],plateArt:[88,88]},
+  cricket:{young:[2.4,4,6,9,13,17,22],youngArt:68,adultArt:[68,68],plateArt:[68,68]}
+};
+const larvalReferences={
+  antlion:{url:'https://texasinsects.tamu.edu/neuroptera/antlion/'},
+  mantis:{url:'https://www.bris.go.kr/portal/book/childIlustbkDetailPopup.do?ilustbkNo=30&menuId=114'},
+  cricket:{url:'https://genebank.rda.go.kr/PB/jw/insectView.bo?page=3&species_id=ZE1AH0038&use_kind=03'},
+  beetle:{url:'https://m.korea.kr/expertWeb/resources/files/data/document_file/2012/곤충사육_매뉴얼.pdf#page=126',size:'1~3령 몸길이 약 5~80 mm'},
+  silk:{url:'https://encykorea.aks.ac.kr/Article/E0013246',size:'갓 부화했을 때 약 3 mm · 5령 후반 약 80 mm'},
+  stag:{url:'https://m.korea.kr/expertWeb/resources/files/data/document_file/2012/곤충사육_매뉴얼.pdf#page=136',size:'1~3령 몸길이 약 5~70 mm'},
+  titan:{url:'https://store.shopping.yahoo.co.jp/chanet/40443.html'},
+  flower:{url:'https://genebank.rda.go.kr/PB/jw/insectView.bo?page=4&species_id=ZO1BP0017&use_kind=04',size:'3령 몸길이 약 25~37 mm'},
+  hercules:{url:'https://revistas.unicauca.edu.co/index.php/novedades/article/download/2006/1551#page=12',size:'서부 아종 표본의 1령 몸길이 10~22 mm'}
+};
+function larvalScale(bug) {
+  const {young,youngArt}=insectLengths[bug.kind];
+  return pixelsPerMillimetre*young[Math.min(bug.stage,young.length-1)]/youngArt;
+}
+function pupalLength(bug) {
+  const values=insectLengths[bug.kind].pupa;
+  const male=bug.sex==='수컷';
+  const [min,max]=species[bug.kind].sizes[male?'수컷':'암컷'];
+  const size=bug.potential??bug.size??(min+max)/2;
+  const fraction=Math.max(0,Math.min(1,(size-min)/(max-min)));
+  const index=male?2:0;
+  return values[index]+(values[index+1]-values[index])*fraction;
+}
+function pupaScale(bug) {
+  return pixelsPerMillimetre*pupalLength(bug)/insectLengths[bug.kind].pupaArt[bug.sex==='수컷'?1:0];
+}
+function cocoonScale(bug) {
+  const [length,art]=insectLengths[bug.kind].cocoon;
+  return pixelsPerMillimetre*length/art;
+}
+function adultScale(bug,plate=false) {
+  const male=bug.sex==='수컷';
+  const [min,max]=species[bug.kind].sizes[male?'수컷':'암컷'];
+  const {adultArt,plateArt}=insectLengths[bug.kind];
+  const length=(bug.size??bug.potential??(min+max)/2)*(bug.kind==='silk'?.48:1);
+  return pixelsPerMillimetre*length/(plate?plateArt:adultArt)[male?1:0];
+}
 const larvalTravelLabel = {
   beetle:'몸을 오므렸다 펴며 톱밥을 파고드는 중',
   stag:'가슴다리로 짚으며 좁은 길을 기어가는 중',
@@ -174,7 +272,8 @@ const larvalTravelLabel = {
   silk:'뒤쪽 배다리부터 차례로 떼어 기어가는 중'
 };
 const larvalTravel = action => ['crawl','forage','burrow'].includes(action);
-// A fresh ration opens one connected stretch of the cross-section per game day.
+// Preserve the paths stored as progress alone in older games.
+const sawdustRations=4;
 const tunnelHome=[154,252];
 const tunnelFork=[248,244];
 const tunnelMiddle=[322,245];
@@ -187,6 +286,7 @@ const sawdustRoutes=[
 ];
 let scene = null;
 let lastPaint = 0;
+let foodBites = null;
 let lastGrowthFrame = null;
 let growthLabel = null;
 let growthReadyNote = null;
@@ -194,8 +294,14 @@ let dayAdvanceButton = null;
 let growthSaveAt = 0;
 const larvalDayMs = 45000;
 let silkEmergence = null;
-const stageNames = spec => [...Array.from({length:spec.instars},(_,i)=>(i+1)+'령'),'번데기','성충'];
+let undergroundEmergence = null;
+const adultStage = spec => spec.instars+(spec.nymph?0:1);
+const stageNames = spec => [
+  ...Array.from({length:spec.instars},(_,i)=>(i+1)+'령'+(spec.nymph?' 약충':'')),
+  ...(spec.nymph?[]:['번데기']),'성충'
+];
 let tab = 'care';
+const defaultSound = {music:true,effects:true};
 let game = restore();
 let message = game.bug
   ? '사육 카드에 맞춰 바닥재와 먹이, 환경을 준비해 보세요.'
@@ -211,16 +317,20 @@ function insect(kind) {
 }
 function fresh() {
   return {day:1,coins:40,temp:23,humid:50,floor:null,food:null,bark:null,
-    inventory:{wood:2,paper:0,jelly:1,leaf:0,bark:0},bug:insect('beetle'),book:{}};
+    inventory:{wood:0,paper:0,jelly:0,leaf:0,bark:0},bug:null,choosingStarter:true,book:{},sound:{...defaultSound}};
 }
 function restore() {
+  if(testMode) return fresh();
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved && saved.inventory && saved.book && (!saved.bug || species[saved.bug.kind])) return saved;
+    if (saved && saved.inventory && saved.book && (!saved.bug || species[saved.bug.kind])) {
+      return {...saved,sound:{...defaultSound,...saved.sound}};
+    }
   } catch {}
   return fresh();
 }
 function save() {
+  if(testMode) return;
   try { localStorage.setItem(storageKey,JSON.stringify(game)); } catch {}
 }
 const AudioEngine=window.AudioContext||window.webkitAudioContext;
@@ -288,7 +398,7 @@ function syncSound() {
 }
 function toggleSound(kind) {
   if(!openInsectAudio()) return;
-  const settings=game.sound??={music:false,effects:false};
+  const settings=game.sound;
   settings[kind]=!settings[kind];
   if(kind==='music'&&settings.music) insectAudio.nextBeat=insectAudio.context.currentTime+.045;
   if(kind==='effects') {insectAudio.previousSound=null;insectAudio.nextEffect=0;}
@@ -341,13 +451,14 @@ function soundForPose(bug,pose) {
   if(!bug||!pose) return null;
   if(pose.action==='fly') return 'wings';
   if(pose.action==='flutter'||pose.action==='dry') return 'flutter';
-  if(['shaftDig','forage','dig'].includes(pose.action)) return 'chewSoil';
+  if(['shaftDig','forage','dig','emerge'].includes(pose.action)) return 'chewSoil';
   if(pose.action==='eat') {
     const food=careNeeds(bug).food;
     return food==='wood'?'chewSoil':food==='leaf'||products[food]?.dye?'chewLeaf':'chewSoft';
   }
-  if(['tunnelWalk','burrow','spin'].includes(pose.action)) return 'soil';
-  if(pose.action==='crawl') return 'step';
+  if(['tunnelWalk','burrow','spin','pitDig'].includes(pose.action)) return 'soil';
+  if(['crawl','stalk','hop'].includes(pose.action)) return 'step';
+  if(pose.action==='chirp') return 'chirp';
   return null;
 }
 function playInsectSound(bug,pose) {
@@ -358,6 +469,11 @@ function playInsectSound(bug,pose) {
   audio.previousSound=name;
   const now=audio.context.currentTime;
   if(!name||(!changed&&now<audio.nextEffect)) return;
+  if(name==='chirp') {
+    for(let i=0;i<4;i++) playTone(audio.context,audio.effects,4250+i*24,now+.039*i,.024,.046,'sine');
+    audio.nextEffect=now+.82;
+    return;
+  }
   const sound=insectSounds[name];
   const {context,noise,effects}=audio;
   const source=context.createBufferSource(), filter=context.createBiquadFilter(), envelope=context.createGain();
@@ -376,7 +492,12 @@ function entry(kind) {
   return game.book[kind] ??= {seen:[],adults:[]};
 }
 function isPupa(bug) {
-  return bug.stage===species[bug.kind].instars;
+  const spec=species[bug.kind];
+  return !spec.nymph&&bug.stage===spec.instars;
+}
+function hasBuriedPupa(bug) {
+  const substrate=species[bug.kind].substrate;
+  return (substrate==='wood'||substrate==='sand')&&game.floor?.kind===substrate;
 }
 function pupaPhase(bug) {
   return Math.min(2,Math.floor(bug.progress));
@@ -391,6 +512,7 @@ function observe() {
     const pupae=record.pupae??={};
     const key=species[bug.kind].pupaSex?bug.sex:'공통';
     pupae[key]=Math.max(pupae[key]??0,pupaPhase(bug));
+    (record.pupaPotentials??={})[key]=Math.max(record.pupaPotentials[key]??0,bug.potential??0)||undefined;
     if(bug.kind==='silk') (record.cocoonColors??=(hadSilkPupa?{white:true}:{}))[silkId(bug)]=true;
   }
 }
@@ -408,17 +530,17 @@ function stages() {
   return game.bug ? stageNames(species[game.bug.kind]) : [];
 }
 function isAdult() {
-  return game.bug && game.bug.stage === species[game.bug.kind].instars+1;
+  return game.bug && game.bug.stage === adultStage(species[game.bug.kind]);
 }
 function careNeeds(bug) {
   const spec = species[bug.kind];
-  if (bug.stage > spec.instars) return {limits:spec.adult,food:spec.adultFood};
+  if (bug.stage===adultStage(spec)) return {limits:spec.adult,food:spec.adultFood};
   const limits = spec.late && bug.stage >= 3 ? spec.late : spec.juvenile;
   if (bug.stage === spec.instars) return {limits,food:null};
   if (bug.kind==='silk'&&bug.stage===4) {
     return {limits,food:bug.progress>=2?null:(game.inventory[bug.colorFeed]>0?bug.colorFeed:'leaf')};
   }
-  return {limits,food:spec.substrate==='wood'?'wood':'leaf'};
+  return {limits,food:spec.youngFood??(spec.substrate==='wood'?'wood':'leaf')};
 }
 function nutrition(food) {
   if (!food) return true;
@@ -431,15 +553,22 @@ function foodUse(food) {
 }
 function applySupply(key) {
   if (!game.bug || game.bug.death || !game.inventory[key]) return;
-  const current = key==='wood'||key==='paper'?game.floor:game.food;
+  const bedding=key==='wood'||key==='paper'||key==='sand';
+  const current = bedding?game.floor:game.food;
   if (current?.kind===key && !current.mold && (key==='leaf'?nutrition(key):current.left!==0)) return;
   game.inventory[key]--;
-  if (key==='wood'||key==='paper') {
-    game.floor = {kind:key,left:key==='wood'?4:null};
+  if (bedding) {
+    game.floor = {kind:key,left:key==='wood'?sawdustRations:null};
     if(key==='wood'&&careNeeds(game.bug).food==='wood') {
       const pose=scene?.bug===game.bug?scene.lastPose:null;
-      const scale=.64+game.bug.stage*.15;
-      game.floor.entry={x:pose?.x??235,y:pose?.y??209,facing:pose?.facing??1,progress:0,
+      const scale=larvalScale(game.bug);
+      const x=pose?.x??235,y=pose?.y??209;
+      const direction=x<145?1:x>515?-1:Math.random()<.5?-1:1;
+      const originX=Math.max(85,Math.min(575,x-direction*randomBetween(24,42+35*scale)));
+      game.floor.direction=direction;
+      game.floor.tunnelOrigin=[originX,randomBetween(243,267)];
+      game.floor.routes=[];
+      game.floor.entry={x,y,facing:pose?.facing??1,progress:0,
         reach:scale*(game.bug.kind==='flower'?48:51)};
     }
   }
@@ -466,8 +595,14 @@ function setBark(where) {
 }
 function adopt(kind) {
   const spec = species[kind];
-  if (game.bug || game.coins<spec.price) return;
-  game.coins -= spec.price;
+  const starter=game.choosingStarter;
+  if (!spec||game.bug||(!starter&&game.coins<spec.price)) return;
+  if(starter) {
+    delete game.choosingStarter;
+    if(spec.youngFood) {
+      Object.assign(game.inventory,{[spec.substrate]:1,[spec.adultFood]:1,[spec.youngFood]:3});
+    } else Object.assign(game.inventory,spec.substrate==='paper'?{paper:1,leaf:2}:{wood:2,[spec.adultFood]:1});
+  } else game.coins -= spec.price;
   game.bug = insect(kind);
   game.floor = null;
   game.food = null;
@@ -476,6 +611,7 @@ function adopt(kind) {
   message = insectName(game.bug) + ' 1령을 새로 들였어요. 사육 카드를 확인해 보세요.';
   tab = 'care';
   update();
+  if(starter) id('tankTitle').focus();
 }
 function buy(key) {
   const product = products[key];
@@ -589,9 +725,9 @@ function traitDescriptions(traits) {
     traits.horn==='short'?'뿔 발달이 짧음':traits.horn==='none'?'뿔이 발달하지 않음':null].filter(Boolean);
 }
 function availableTrace(bug) {
-  if(!bug||bug.death||bug.stage!==species[bug.kind].instars+1) return null;
+  if(!bug||bug.death||bug.stage!==adultStage(species[bug.kind])) return null;
   const trace=emergenceTraces[bug.kind];
-  return bug[trace.pickedKey]?null:trace;
+  return !trace||bug[trace.pickedKey]?null:trace;
 }
 function traceKey(key,variety) {
   return variety==='white'?key:key+'-'+variety;
@@ -632,6 +768,7 @@ function advance() {
     if(!game.inventory[food]) delete bug.colorFeed;
   } else if(food&&isFed) {
     (food==='wood'?game.floor:game.food).left-=foodUse(food);
+    if(food==='ants'||food==='prey') delete game.food.caught;
   }
   if (isAdult()) {
     message = bug.kind==='silk'?'누에나방의 날갯짓을 관찰했어요.'
@@ -653,19 +790,31 @@ function advance() {
       bug.stage++;
       if(isPupa(bug)) {
         const pose=scene?.bug===bug?scene.lastPose:null;
-        bug.pupaSite=pose?{x:pose.x,y:pose.y,facing:pose.facing}:pupaSite(bug);
+        bug.pupaSite=bug.kind==='antlion'&&game.floor?.kind==='sand'?{x:320,y:263,facing:1}
+          :pose?{x:pose.x,y:pose.y,facing:pose.facing}:pupaSite(bug);
+        if(bug.kind==='antlion'&&game.floor?.kind==='sand') game.floor.pitReady=true;
+        if(hasBuriedPupa(bug)) {
+          if(bug.pupaSite.y<221) bug.pupaSite.y=259;
+          const margin=Math.max(33,pupalLength(bug)*pixelsPerMillimetre*.55);
+          bug.pupaSite.x=Math.max(36+margin,Math.min(624-margin,bug.pupaSite.x));
+          game.floor.pupaChamber=true;
+        }
         if(bug.kind==='silk') game.food=null;
       }
       if (isAdult()) {
-        bug.traits=emergenceTraits(bug);
+        if(!spec.youngFood) bug.traits=emergenceTraits(bug);
         if (bug.kind==='silk') silkEmergence={bug,started:performance.now()};
         const min = spec.sizes[bug.sex][0];
         bug.size = Math.max(min,bug.potential-Math.round(6*(1-bug.care/bug.turns)));
+        if (hasBuriedPupa(bug)&&pupaSite(bug).y>=221) {
+          game.floor.pupaChamber=true;
+          undergroundEmergence={bug,floor:game.floor,path:buriedExitPath(bug),started:performance.now()};
+        }
         const record = entry(bug.kind);
         const first = !record.adults.length;
         record.adults.push({sex:bug.sex,size:bug.size,day:game.day,traits:bug.traits,...(bug.kind==='silk'?{cocoonColor:silkId(bug)}:{})});
         if (first) game.coins += 24;
-        message = '우화 완료! '+bug.sex+' '+bug.size+' mm를 도감에 기록했어요.'+(bug.traits?' 우화 이상: '+traitDescriptions(bug.traits).join(', ')+'.':'')+(first?' 첫 성충 보상 24 코인.':'');
+        message = (spec.nymph?'마지막 탈피 완료! ':'우화 완료! ')+bug.sex+' '+bug.size+' mm를 도감에 기록했어요.'+(bug.traits?' 우화 이상: '+traitDescriptions(bug.traits).join(', ')+'.':'')+(first?' 첫 성충 보상 24 코인.':'');
       } else {
         message = stages()[bug.stage]+' 단계에 도달했어요. 새 모습을 도감에 기록했어요.';
       }
@@ -676,7 +825,7 @@ function advance() {
     } else if (isPupa(bug)&&oldPhase!==pupaPhase(bug)) {
       message = pupaPhase(bug)===1
         ? '번데기의 빛깔이 짙어지고 몸이 굳어가요.'
-        : '눈과 날개 자리가 더 짙어졌어요. 곧 우화해요.';
+        : '우화할 때가 가까워졌어요. 곧 성충이 나와요.';
     }
     observe();
   }
@@ -721,7 +870,7 @@ function growthPercent(bug) {
   return Math.min(100,Math.floor(100*(bug.progress+(bug.larvalToday?.growth??0))/days+1e-8));
 }
 function growthDayReady(bug) {
-  return nutrition(careNeeds(bug).food)&&(growthPercent(bug)===100||bug.larvalToday?.elapsed>=larvalDayMs);
+  return nutrition(careNeeds(bug).food)&&(growthPercent(bug)===100||bug.larvalToday?.elapsed>=larvalDayMs-1e-6);
 }
 function refreshGrowthLabel() {
   const bug=game.bug;
@@ -927,12 +1076,18 @@ function renderShop() {
   else renderShopGoods(cards,shopCategory);
   id('shopMsg').textContent=shopMessage;
 }
-function renderShopInsects(cards) {
+function renderShopInsects(cards,starter=false) {
   for (const [key,spec] of Object.entries(species)) {
     const block=make('article','','item');
     const hint=spec.shopHint??(key==='silk'?'5령 때 고른 먹이에 따라 고치색이 달라져요.':spec.instars+'령까지 키우고 번데기를 관찰해요.');
-    block.append(make('h3',spec.name+' 1령'),make('small',hint));
-    block.append(itemButton(spec.price+' 코인 · 들이기',()=>adopt(key),Boolean(game.bug)||game.coins<spec.price));
+    block.append(make('h3',spec.name+' 1령'+(spec.nymph?' 약충':'')),make('small',hint));
+    if(starter) {
+      const supplies=spec.youngFood?products[spec.substrate].name+' · '+products[spec.youngFood].name
+        :spec.substrate==='paper'?'사육지 · 뽕잎':'발효톱밥 · '+products[spec.adultFood].name;
+      block.append(make('small','기본 용품 · '+supplies));
+    }
+    const label=starter?spec.name+' 선택':spec.price+' 코인 · 들이기';
+    block.append(itemButton(label,()=>adopt(key),!starter&&(Boolean(game.bug)||game.coins<spec.price)));
     cards.append(block);
   }
 }
@@ -965,9 +1120,10 @@ function renderBook() {
     const choices=record.seen.filter(stage=>stage<spec.instars).map(stage=>({id:String(stage),stage,label:stageNames(spec)[stage]}));
     if (record.pupae) {
       for (const [sex,maxAge] of Object.entries(record.pupae)) {
-        choices.push({id:'pupa-'+sex,stage:spec.instars,sex,label:sex==='공통'?'번데기':sex+' 번데기',maxAge});
+        choices.push({id:'pupa-'+sex,stage:spec.instars,sex,potential:record.pupaPotentials?.[sex],
+          label:sex==='공통'?'번데기':sex+' 번데기',maxAge});
       }
-    } else if (record.seen.includes(spec.instars)) {
+    } else if (!spec.nymph&&record.seen.includes(spec.instars)) {
       choices.push({id:'pupa',stage:spec.instars,label:'번데기',progress:1});
     }
     if(kind==='silk') {
@@ -981,20 +1137,21 @@ function renderBook() {
           choices.push({id:traceKey(specimenTrace.id,variety),label:swatch.color+' 빈 고치',variety,trace:true});
         }
       }
-    } else if(record[specimenTrace.recordKey]) {
+    } else if(specimenTrace&&record[specimenTrace.recordKey]) {
       choices.push({id:specimenTrace.id,label:'우화 흔적 · '+specimenTrace.label,trace:true});
     }
     for (const sex of ['암컷','수컷']) {
       const largest=record.adults.reduce((best,item)=>item.sex===sex&&(!best||item.size>best.size)?item:best,null);
       block.append(make('p',sex+' · '+(largest?'최대 '+largest.size+' mm':'미관찰')));
-      if(largest) choices.push({id:sex,stage:spec.instars+1,sex,size:largest.size,traits:largest.traits,label:sex+' 성충'});
+      if(largest) choices.push({id:sex,stage:adultStage(spec),sex,size:largest.size,traits:largest.traits,label:sex+' 성충'});
     }
     if(choices.length) {
       const selected=choices.find(choice=>choice.id===specimenChoice[kind])??choices.at(-1);
       const plate=document.createElement('canvas');
-      plate.width=390;plate.height=206;
+      const dorsalAdult=selected.stage===adultStage(spec)&&!spec.youngFood&&kind!=='silk';
+      plate.width=390;plate.height=dorsalAdult?340:206;
       plate.setAttribute('role','img');
-      const pupa=selected.stage===spec.instars;
+      const pupa=!spec.nymph&&selected.stage===spec.instars;
       const trace=selected.trace;
       const age=selected.maxAge===undefined?selected.progress:Math.min(pupaChoice[kind]??selected.maxAge,selected.maxAge);
       let description=trace?specimenTrace.description:selected.cocoon
@@ -1005,9 +1162,15 @@ function renderBook() {
       if(selected.traits) description+=' 관찰 기록 · '+traitDescriptions(selected.traits).join(', ')+'.';
       plate.setAttribute('aria-label',spec.name+' '+selected.label+' 도해. '+description);
       const plateContext=plate.getContext('2d');
-      if(trace) specimenTrace.draw(plateContext,195,103,2.8,selected.variety);
-      else if(selected.cocoon) drawCocoon(plateContext,195,103,2.8,selected.variety);
-      else drawInsect({kind,...selected,progress:age},{x:195,y:103,action:'rest',phase:0,facing:1},plateContext,true);
+      const shown={kind,...selected,progress:age};
+      const anchorY=dorsalAdult?166+18*adultScale(shown,true)*1.24:103;
+      if(trace&&insectLengths[kind].cocoon) drawPupaCover(shown,195,anchorY,true,undefined,plateContext,1.24);
+      else if(trace) specimenTrace.draw(plateContext,195,anchorY,pixelsPerMillimetre*pupalLength(shown)/61*1.24,selected.variety);
+      else if(selected.cocoon) drawPupaCover(shown,195,anchorY,false,undefined,plateContext,1.24);
+      else drawInsect(shown,{x:195,y:anchorY,action:'rest',phase:0,facing:1},plateContext,true);
+      const rulerY=plate.height-19;
+      specimenLine(plateContext,[[17,rulerY],[17+20*pixelsPerMillimetre*1.24,rulerY]],'#465543',1.5);
+      plateContext.fillStyle='#465543';plateContext.font='11px sans-serif';plateContext.fillText('20 mm',17,rulerY-6);
       const controls=make('div','','actions');
       for (const choice of choices) {
         const button=itemButton(choice.label,()=>{specimenChoice[kind]=choice.id;delete pupaChoice[kind];renderBook();id('plate-'+kind+'-'+choice.id)?.focus();},false,selected===choice);
@@ -1027,6 +1190,13 @@ function renderBook() {
         block.append(phases);
       }
       block.append(make('small',description));
+      if(selected.stage<spec.instars&&!trace&&!selected.cocoon) {
+        const reference=larvalReferences[kind];
+        if(reference.size) block.append(make('small',reference.size));
+        const larvaLink=make('a','유충 참고 자료');
+        larvaLink.href=reference.url;larvaLink.target='_blank';larvaLink.rel='noopener noreferrer';
+        block.append(larvaLink);
+      }
     }
     const link=make('a',note.source);
     link.href=note.url;link.target='_blank';link.rel='noopener noreferrer';
@@ -1043,11 +1213,25 @@ function renderBook() {
 function update() { lastGrowthFrame=performance.now();save();render(); }
 function render() {
   id('coins').textContent=game.coins;
+  const choosing=Boolean(game.choosingStarter);
+  id('starter').hidden=!choosing;
+  id('gameNav').hidden=choosing;
+  id('testLinks').hidden=choosing&&!testMode;
+  id('startTest').hidden=choosing;
+  id('returnToGame').hidden=!testMode;
+  if(testMode) id('startTest').textContent='다른 곤충으로 테스트';
   for (const button of tabs) {
-    const active=button.dataset.tab===tab;
+    const active=!choosing&&button.dataset.tab===tab;
     button.classList.toggle('active',active);
     button.setAttribute('aria-pressed',String(active));
     id(button.dataset.tab).hidden=!active;
+  }
+  if(choosing) {
+    id('starterHint').textContent=testMode?'테스트 진행은 저장되지 않아요. 새로고침하면 곤충을 다시 고를 수 있어요.':'첫 곤충과 기본 사육 용품은 무료예요.';
+    const choices=id('starterChoices');
+    choices.replaceChildren();
+    renderShopInsects(choices,true);
+    return;
   }
   if (tab==='care') renderCare();
   if (tab==='shop') renderShop();
@@ -1305,13 +1489,13 @@ function paintMoth(g,bug,pose) {
   }
 }
 
-function turnLarvalSegments(segments,progress,facing,backCrawl,depthProjection=.58) {
+function turnLarvalSegments(segments,progress,facing,backCrawl,depthProjection=.58,turnDelay=.38) {
   // A turn travels rearward along the joints. Project the curved path into the tank's side view.
   let x=0,depth=0,previousAngle=0;
   const last=segments.length-1;
   const turned=segments.map((segment,i)=>{
-    const delay=(1-i/last)*.38;
-    const time=Math.max(0,Math.min(1,(progress-delay)/.62));
+    const delay=(1-i/last)*turnDelay;
+    const time=Math.max(0,Math.min(1,(progress-delay)/(1-turnDelay)));
     const angle=Math.PI*time*time*(3-2*time);
     const yaw=facing*Math.cos(angle);
     const forward=Math.sin(angle);
@@ -1335,31 +1519,257 @@ function turnLarvalSegments(segments,progress,facing,backCrawl,depthProjection=.
   return turned;
 }
 
+function turnSilkwormSegments(segments,progress,facing) {
+  const turned=turnLarvalSegments(segments,progress,facing,false,.37,.65);
+  const last=turned.length-1;
+  const tailDrift=segments[0].x*facing-turned[0].x;
+  const hold=Math.max(0,1-progress/.65);
+  const tuck=Math.max(0,1-((progress-.80)/.15)**2)**2;
+  return turned.map((segment,i)=>{
+    const lead=i/last;
+    const lift=5.5*lead**5*segment.forward;
+    const rear=tuck*Math.max(0,1-i/3);
+    return {...segment,x:segment.x+tailDrift*hold*hold-12*facing*rear,y:segment.y-lift+3*rear};
+  });
+}
+
+function silkwormOccluders(segments) {
+  return segments.map((segment,i)=>segments.slice(i+2).filter(front=>
+    front.depth-segment.depth>6&&Math.abs(front.x-segment.x)<front.radius+segment.radius+6));
+}
+
+function clipSilkwormBehind(g,occluders) {
+  for(const {x,y,radius} of occluders??[]) {
+    // Cut the foreground cross-section out of this rear feature's drawing area.
+    const r=radius*.93;
+    g.beginPath();
+    g.rect(-160,-120,320,240);
+    g.moveTo(x+r,y);
+    g.ellipse(x,y,r,r,0,0,Math.PI*2);
+    g.clip('evenodd');
+  }
+}
+
+function paintSilkworm(g,bug,pose,plate) {
+  const phase=pose.phase??0;
+  const effort=plate?0:pose.effort??0;
+  const bite=pose.action==='eat'?Math.sin(phase*2):0;
+  const hatchling=bug.stage===0;
+  const dye=silkColors[silkId(bug)];
+  const dyedSkin=bug.colorMeals>0?(bug.colorMeals===1?dye.light:dye.strong):null;
+  const colors=hatchling?['#8c8175','#675a51','#443931']
+    :(dyedSkin??['#f6f4e9','#e5e2d5','#b5ae99']);
+  const edge=hatchling?'#55473d':'#a49d89';
+  // From the fused tail segments through A8–A1 to the three thoracic segments.
+  const radii=[5.4,7.6,8.6,9.1,9.4,9.6,9.6,9.1,8.9,9.2,8.6,7.3];
+  const stretch=.88+.12*(pose.bodyLength??1);
+  let segments=radii.map((radius,i)=>{
+    const ripple=Math.sin(phase-i*.63)*effort;
+    const neck=Math.max(0,(i-7)/4);
+    const lift=(plate?10:pose.action==='eat'?0:5)*neck**2;
+    return {x:40+(i-11)*7.55*stretch+2.1*ripple,y:2-lift-bite*neck-Math.max(0,ripple)*3.2,radius};
+  });
+  const turning=pose.turnProgress!==undefined;
+  if(turning) segments=turnSilkwormSegments(segments,pose.turnProgress,pose.facing);
+  const occluders=turning?silkwormOccluders(segments):[];
+  const neck=segments.at(-1);
+  const headYaw=neck.yaw??1,headForward=neck.forward??0;
+  const bodyY=segments.reduce((sum,segment)=>sum+segment.y,0)/segments.length;
+  const skin=specimenGradient(g,0,bodyY-12,0,bodyY+15,colors);
+  const reach=(segment,distance)=>distance*(segment.yaw??1);
+  paintSilkwormFeet(g,segments,phase,effort,colors,edge,true,[],pose.groundFeet);
+  traceSilkwormBody(g,segments,.55);
+  g.fillStyle=edge;g.fill();
+  traceSilkwormBody(g,segments);
+  g.fillStyle=skin;g.fill();
+  g.save();g.clip();
+  if(turning) {
+    // Carry the light and underside shading with each bent part of the body.
+    for(const [i,{x,y,radius,forward}] of segments.entries()) {
+      if(forward<=0) continue;
+      const light=g.createRadialGradient(x,y-radius*.48,0,x,y-radius*.48,radius*1.18);
+      light.addColorStop(0,colors[0]+'b0');light.addColorStop(1,colors[0]+'00');
+      const shadow=g.createRadialGradient(x,y+radius*.82,0,x,y+radius*.82,radius);
+      shadow.addColorStop(0,colors[2]+'ae');shadow.addColorStop(1,colors[2]+'00');
+      g.save();clipSilkwormBehind(g,occluders[i]);
+      g.globalAlpha*=forward*.73;
+      specimenOval(g,x,y-radius*.48,radius*1.2,radius*1.2,0,light);
+      specimenOval(g,x,y+radius*.82,radius,radius,0,shadow);
+      g.restore();
+    }
+  }
+  for(let i=1;i<segments.length;i++) {
+    const segment=segments[i], previous=segments[i-1];
+    const x=(segment.x+previous.x)/2,y=(segment.y+previous.y)/2;
+    const radius=(segment.radius+previous.radius)/2;
+    const dx=segment.x-previous.x,dy=segment.y-previous.y;
+    const angle=turning?Math.atan2(dx*dy,dx*dx+9):0;
+    const acrossX=-Math.sin(angle)*radius,acrossY=Math.cos(angle)*radius;
+    g.save();clipSilkwormBehind(g,occluders[i]);
+    g.beginPath();
+    g.moveTo(x-acrossX*.77,y-acrossY*.77);
+    g.quadraticCurveTo(x-reach(segment,2.4),y,x+acrossX*.7,y+acrossY*.7);
+    g.strokeStyle=edge+(hatchling?'95':'73');g.lineWidth=.65;g.stroke();
+    if(i<=8||i===11) {
+      specimenOval(g,segment.x+reach(segment,.6),segment.y+radius*.22,.86,.64,0,hatchling?'#3d312b':'#81786b');
+    }
+    g.restore();
+  }
+  if(!hatchling) {
+    for(const i of [1,7,9]) {
+      const segment=segments[i];
+      g.save();clipSilkwormBehind(g,occluders[i]);
+      specimenOval(g,segment.x,segment.y-3.5,1.85,1.1,reach(segment,-.35),'#8c83756e');
+      g.restore();
+    }
+  }
+  g.restore();
+  if(hatchling) {
+    for(const [i,segment] of segments.entries()) {
+      const {x,y,radius}=segment;
+      g.save();clipSilkwormBehind(g,occluders[i]);
+      specimenLine(g,[[x,y-radius+.5],[x-reach(segment,1.5),y-radius-2.8]],'#534239',.65);
+      g.restore();
+    }
+  }
+  const horn=segments[1];
+  g.save();clipSilkwormBehind(g,occluders[1]);
+  specimenOutline(g,colors[1],edge,()=>{
+    g.moveTo(horn.x-reach(horn,2.2),horn.y-horn.radius+.5);
+    g.quadraticCurveTo(horn.x-reach(horn,2.8),horn.y-horn.radius-1.7,horn.x-reach(horn,2.7),horn.y-horn.radius-4.7);
+    g.quadraticCurveTo(horn.x+reach(horn,.25),horn.y-horn.radius-3.7,horn.x+reach(horn,1.7),horn.y-horn.radius+.1);
+  });
+  g.restore();
+  paintSilkwormFeet(g,segments,phase,effort,colors,edge,false,occluders,pose.groundFeet);
+
+  const x=neck.x+(4.7+bite*1.65)*headYaw,y=neck.y+1.5+headForward*2.6;
+  if(!hatchling) {
+    paintSilkwormFace(g,x,y,headYaw,headForward,bite,dyedSkin);
+    return;
+  }
+  const head=specimenGradient(g,x,y-5.3,x,y+5.3,['#786055','#47382f']);
+  specimenOval(g,x,y,4.7+headForward*.9,5.3,-.22*headYaw,head,'#755638');
+  specimenOval(g,x+2.2*headYaw+2*headForward,y-.75,.72,.55,0,'#5a4939');
+  if(headForward>.3) specimenOval(g,x-2*headForward,y-.75,.72,.55,0,'#5a4939');
+  specimenLine(g,[[x+2.2*headYaw,y+3.6],[x+4.8*headYaw,y+4.1+bite*.7]],'#79624e',1);
+}
+
+function paintSilkwormFace(g,x,y,yaw,forward,bite,dyedSkin) {
+  g.save();g.translate(x,y);g.rotate(-.20*yaw);
+  const capsule=specimenGradient(g,0,-7,0,7,dyedSkin??['#f4f1e6','#e2ddd1','#bbb4a8']);
+  specimenOutline(g,capsule,dyedSkin?.[2]??'#9c9287',()=>{
+    g.moveTo(-5.7,-1);
+    g.bezierCurveTo(-6.1,-4.7,-3.9,-6.5,-.5-1.5*yaw,-6.7);
+    g.bezierCurveTo(3.5,-6.6,5.7,-4.6,5.7,-1);
+    g.bezierCurveTo(6,2.5,3.5,5.7,1.6*yaw,6);
+    g.bezierCurveTo(-3.5,6.1,-6,2.6,-5.7,-1);
+  });
+
+  // The mouth plates project in profile and sit lower in the head-on view.
+  const mouthX=4.4*yaw,mouthY=2.6+1.25*forward+.9*bite;
+  const mouth=specimenGradient(g,mouthX,mouthY-2,mouthX,mouthY+2.5,dyedSkin?.slice(1)??['#c1ad9b','#978272']);
+  specimenOval(g,mouthX,mouthY,2.9+.5*forward,2.4,.22*yaw,mouth,'#8b7a6e');
+  g.beginPath();
+  g.moveTo(mouthX-1.65,mouthY+.35);
+  g.quadraticCurveTo(mouthX,mouthY+1.35,mouthX+1.65,mouthY+.35);
+  g.lineWidth=.65;g.strokeStyle='#625448';g.stroke();
+
+  const cheek=1.05*yaw+2.65*forward;
+  specimenOval(g,cheek,-2.35,1.2,.95,-.18*yaw,'#5a514c');
+  specimenOval(g,cheek-.75*yaw,-.75,.62,.55,0,'#3d3836');
+  if(forward>0) {
+    g.globalAlpha*=forward;
+    specimenOval(g,1.05*yaw-2.65*forward,-2.35,1.1,.87,.18*yaw,'#5a514c');
+  }
+  g.restore();
+}
+
+function traceSilkwormBody(g,segments,outline=0) {
+  // Join round segments along the body axis. Each path winds the same way,
+  // so overlapping parts of a turn add to the silhouette.
+  g.beginPath();
+  for(let i=0;i<segments.length;i++) {
+    const {x,y,radius}=segments[i];
+    const r=radius*.93+outline;
+    const cap=i===0?4.5+outline:i===segments.length-1?4.2+outline:r;
+    g.moveTo(x+cap,y);
+    g.ellipse(x,y,cap,r,0,0,2*Math.PI);
+    g.closePath();
+    if(i===0) continue;
+    const previous=segments[i-1];
+    const dx=x-previous.x,dy=y-previous.y;
+    const distance=Math.hypot(dx,dy);
+    if(distance<.001) continue;
+    const nx=-dy/distance,ny=dx/distance;
+    const priorRadius=previous.radius*.93+outline;
+    g.moveTo(previous.x-nx*priorRadius,previous.y-ny*priorRadius);
+    g.lineTo(x-nx*r,y-ny*r);
+    g.lineTo(x+nx*r,y+ny*r);
+    g.lineTo(previous.x+nx*priorRadius,previous.y+ny*priorRadius);
+    g.closePath();
+  }
+}
+
+function paintSilkwormFeet(g,segments,phase,effort,colors,edge,far,occluders=[],groundFeet) {
+  for(const i of [0,3,4,5,6,9,10,11]) {
+    const {x,y,radius,yaw=1,forward=0}=segments[i];
+    const proleg=i<9;
+    const step=larvalFootstep(phase-i*.63+(far?.7:0),effort);
+    const sole=(groundFeet===undefined?y+radius*.84+(far?2.8:5.2):groundFeet-(far?1.8:0))
+      -step.lift*(proleg?3:4);
+    const footX=x+(step.reach*(proleg?2:3)+(far?-1.1:1.1))*yaw+(far?-3.8:3.8)*forward;
+    const root=y+radius*(far?.44:.64);
+    g.save();clipSilkwormBehind(g,occluders[i]);
+    if(proleg) {
+      const width=i===0?2.7:2.2;
+      specimenOutline(g,far?colors[2]:colors[1],edge,()=>{
+        g.moveTo(x-width,root);
+        g.quadraticCurveTo(footX-width,sole-2,footX-width,sole-.5);
+        g.quadraticCurveTo(footX,sole+1,footX+width,sole-.5);
+        g.quadraticCurveTo(footX+width,sole-2,x+width,root);
+      });
+      if(!far) specimenLine(g,[[footX-width+.6,sole-.5],[footX+width-.6,sole-.5]],colors[2],.58);
+    } else {
+      const joint=[footX-1.4*yaw,sole-2.4];
+      specimenLine(g,[[x,root],joint,[footX,sole]],far?colors[2]:edge,far?1.6:2);
+      if(!far) specimenLine(g,[[footX,sole],[footX+1.4*yaw,sole-.6]],'#79624e',.7);
+    }
+    g.restore();
+  }
+}
+
+function beetlePrepupaTint(bug) {
+  if(bug.stage===3) return 1;
+  if(bug.stage!==2) return 0;
+  const growth=(bug.progress??0)+(bug.larvalToday?.growth??0);
+  return Math.max(0,Math.min(1,(growth/species.beetle.days[2]-.62)/.38));
+}
+const grubShapes={
+  beetle:{radii:[12.4,14.2,14.5,14,13.7,13,12.5,11.3,10.3,9.6],head:[9,9],headColors:['#c58a51','#8e542f','#4c2d20']},
+  stag:{radii:[10.4,11.5,12.5,12.9,12.5,11.8,11,10.6,10.2,9.7],head:[8.4,8.5],headColors:['#ce955e','#995b35','#503024']},
+  titan:{radii:[11.8,13.2,13.8,13.4,12.8,12.4,11.9,11.3,10.8,10.4],head:[9.3,8.7],headColors:['#d5a065','#a9683a','#5d3523']},
+  flower:{radii:[11.7,13.5,14.2,13.8,13.5,12.6,11.8,10.8,9.9,9],head:[6.7,6.9],headColors:['#d3a169','#9e6f42','#68452a']},
+  hercules:{radii:[13.8,15.2,15.8,15.5,15,14.5,13.6,12.6,11.9,11.1],head:[10.2,10.1],headColors:['#be7a44','#884c2d','#4d2f25']}
+};
 function paintLarva(g,bug,pose,plate=false) {
-  const silk=bug.kind==='silk';
-  const hatchling=silk&&bug.stage===0;
+  if(bug.kind==='silk') return paintSilkworm(g,bug,pose,plate);
   const backCrawl=bug.kind==='flower'&&!plate;
   const gait=larvalGaits[bug.kind];
   const phase=pose.phase??0;
   const effort=plate?0:pose.effort??0;
   const feeding=['eat','forage','shaftDig'].includes(pose.action)?Math.sin(phase*2):0;
   const bodyLength=pose.bodyLength??1;
-  const color=silkColors[silkId(bug)];
-  const colored=silk&&bug.stage===4&&bug.colorMeals>0;
-  const skinColors=hatchling?['#9e8373','#624940','#382824']
-    :colored?(bug.colorMeals===1?color.light:color.strong):['#fff8df','#e9d8ad','#bc9e72'];
-  const skin=specimenGradient(g,0,-25,0,27,skinColors);
-  const headColors=hatchling?['#795346','#51352c','#352522']
-    :silk?['#eee1bd','#c6ac81','#a28561']:['#d4a066','#97613a','#593c29'];
+  const beetle=bug.kind==='beetle';
+  const prepupa=beetle?beetlePrepupaTint(bug):0;
+  const skin=specimenGradient(g,0,-25,0,27,['#fff8df','#e9d8ad','#bc9e72']);
+  const yellowSkin=beetle?specimenGradient(g,0,-25,0,27,['#fff1bd','#e3bc68','#ab794a']):null;
+  const shape=grubShapes[bug.kind];
   let segments=[];
-  const count=silk?11:10;
+  const count=10;
   for(let i=0;i<count;i++) {
     // Segments are ordered from the abdomen tip to the head.
-    const ripple=Math.sin(phase-i*(silk?.63:backCrawl?.78:.59))*effort;
-    if(silk) {
-      const lift=Math.max(0,ripple);
-      segments.push({x:i*8.6-44+ripple*3,y:Math.sin(i*.53)*2-lift*4,angle:0});
-    } else if(backCrawl) {
+    const ripple=Math.sin(phase-i*(backCrawl?.78:.59))*effort;
+    if(backCrawl) {
       const ratio=i/(count-1);
       const headLift=11*Math.max(0,2*ratio-1)**2;
       segments.push({x:i*8.6-39+ripple*4,y:headLift+Math.max(0,ripple)*(2+3*ratio),angle:0});
@@ -1380,44 +1790,45 @@ function paintLarva(g,bug,pose,plate=false) {
     segments=turnLarvalSegments(segments,pose.turnProgress,pose.facing,backCrawl,depthProjection);
   }
   if(pose.tunnelPath) bendLarvaAlongTunnel(segments,pose,backCrawl);
-  const legMotion={phase,effort,lift:gait.legLift,backCrawl,plate};
-  if(!silk) paintLarvalLegs(g,segments.slice(-3),legMotion,true);
+  const legMotion={phase,effort,lift:gait.legLift,backCrawl,plate,groundFeet:pose.groundFeet};
+  paintLarvalLegs(g,segments.slice(-3),legMotion,true);
   for(let i=0;i<count;i++) {
     const {x,y,angle,yaw=1,forward=0}=segments[i];
-    const radius=silk?9+(i>0&&i<7?2:0):10+(i<6?3:0);
-    specimenOval(g,x,y,silk?7:radius,radius,angle,skin,'#a98b65');
-    specimenOval(g,x,y-2,radius*.53,radius*.29,angle,hatchling?'#d0b49a42':'#fff8e453');
-    if(hatchling) {
-      specimenLine(g,[[x-2,y-radius+2],[x-4,y-radius-2]],'#635044',.9);
-      specimenLine(g,[[x+2,y-radius+1],[x+4,y-radius-3]],'#635044',.9);
+    const radius=shape.radii[i];
+    specimenOval(g,x,y,radius,radius,angle,skin,'#a98b65');
+    if(prepupa>0) {
+      g.save();g.globalAlpha*=prepupa;
+      specimenOval(g,x,y,radius,radius,angle,yellowSkin);
+      g.restore();
     }
-    if(bug.kind==='flower') {
+    specimenOval(g,x,y-2,radius*.53,radius*.29,angle,'#fff8e453');
+    if(beetle&&i<3) {
+      const rearX=x-(2-i*.5)*yaw;
+      const rearY=y+2.7;
+      const rear=specimenGradient(g,rearX,rearY-5,rearX,rearY+8,
+        ['#65778312','#67798691','#53616a21']);
+      g.save();g.globalAlpha*=1-prepupa*.72;
+      specimenOval(g,rearX,rearY,radius*.74,radius*.63,angle,rear);
+      g.restore();
+    }
+    if(bug.kind==='flower'||bug.kind==='hercules'&&i>=7) {
       for(const offset of [-4,0,4]) specimenLine(g,[[x+offset,y-radius+2],[x+offset-1,y-radius-.5]],'#b69a64',.72);
     }
     if(i>0&&i<count-2) {
-      specimenOval(g,x+1.5*yaw+3*forward,y+(silk?4:3),1.25,.88,angle,'#887353');
-      if(forward>.45) specimenOval(g,x-3*forward,y+(silk?4:3),1.25,.88,angle,'#887353');
-    }
-    if(silk&&(i===0||(i>=2&&i<=5)||i>=count-3)) {
-      const nearHead=i>=count-3;
-      const step=larvalFootstep(phase-i*.63,effort);
-      const footY=14-step.lift*5+(pose.turnProgress===undefined?0:y-Math.sin(i*.53)*2);
-      const foot=[x+(1+step.reach*4)*yaw+3*forward,footY];
-      const legColor=nearHead?'#987552':'#c8ab82';
-      const legWidth=nearHead?1.8:3.5;
-      specimenLine(g,[[x,y+radius*.35],foot,[foot[0]+(nearHead?2:3)*yaw,foot[1]+.6]],legColor,legWidth);
-      if(forward>.3) specimenLine(g,[[x,y+radius*.35],[x-4*forward,footY]],legColor,legWidth);
+      specimenOval(g,x+1.5*yaw+3*forward,y+3,1.25,.88,angle,'#887353');
+      if(forward>.45) specimenOval(g,x-3*forward,y+3,1.25,.88,angle,'#887353');
     }
   }
-  if(!silk) paintLarvalLegs(g,segments.slice(-3),legMotion,false);
+  paintLarvalLegs(g,segments.slice(-3),legMotion,false);
   const last=segments.at(-1);
   const yaw=last.yaw??1, forward=last.forward??0;
-  const x=last.x+((silk?7:4)+feeding*1.4)*yaw;
-  const y=last.y+(silk?0:1)+(backCrawl?-1:1)*forward*(pose.tunnelPath?1.5:5);
-  const headHeight=silk?8:9;
-  const head=specimenGradient(g,x,y-headHeight,x,y+headHeight,headColors);
-  specimenOval(g,x,y,(silk?7:9)+forward*1.5,headHeight,.15*yaw,head,'#755638');
+  const x=last.x+(4+feeding*1.4)*yaw;
+  const y=last.y+1+(backCrawl?-1:1)*forward*(pose.tunnelPath?1.5:5);
+  const [headWidth,headHeight]=shape.head;
+  const head=specimenGradient(g,x,y-headHeight,x,y+headHeight,shape.headColors);
+  specimenOval(g,x,y,headWidth+forward*1.5,headHeight,.15*yaw,head,'#755638');
   specimenOval(g,x+4*yaw+4*forward,y-2,1.6,1.35,0,'#503c2a');
+  if(beetle) specimenOval(g,x+7*yaw+2.2*forward,y+3,3.1,1.9,.28*yaw,'#573523');
   specimenLine(g,[[x+5*yaw,y+4],[x+9*yaw+3*forward,y+5+feeding*2],[x+8*yaw+4*forward,y+2]],'#725037',2);
   if(forward>0) {
     g.save();g.globalAlpha=forward;
@@ -1434,11 +1845,11 @@ function larvalFootstep(phase,effort) {
     ? {reach:(2*cycle/swing-1)*effort,lift:Math.sin(Math.PI*cycle/swing)*effort}
     : {reach:(1-2*(cycle-swing)/(1-swing))*effort,lift:0};
 }
-function paintLarvalLegs(g,thorax,{phase,effort,lift,backCrawl,plate},far) {
+function paintLarvalLegs(g,thorax,{phase,effort,lift,backCrawl,plate,groundFeet},far) {
   thorax.forEach(({x,y,yaw=1,forward=0},index)=>{
     const step=larvalFootstep(phase+index*1.9+(far?Math.PI:0),effort);
     const footX=x+((far?-4:3)+(backCrawl?0:step.reach*5))*yaw+(far?-8:8)*forward;
-    const footY=backCrawl?y+10+index*.6:y+(far?14:17)-step.lift*lift;
+    const footY=backCrawl?y+10+index*.6:(groundFeet===undefined?y+(far?14:17):groundFeet-(far?2:0))-step.lift*lift;
     const tuckedX=x*.8+(far?0:4);
     const tuckedY=y*.78+(far?-1:2);
     const joint=plate?[tuckedX-2,tuckedY+3]:[footX-3*yaw,footY-4];
@@ -1483,11 +1894,6 @@ function paintPupa(g,bug,plate,shed=false,abdomen=0) {
   const shape=species[bug.kind].headShape;
   const [light,middle,dark,edge,eye]=shed?['#ca9d68','#a37143','#6e4831','#795038','#795038']:pupaColors(bug);
   const fill=specimenGradient(g,-20,-18,23,19,[light,middle,dark]);
-  if(plate&&silk) {
-    const cultivar=silkColors[silkId(bug)];
-    specimenOval(g,0,0,57,26,-.08,specimenGradient(g,0,-26,0,26,cultivar.shell),cultivar.edge);
-    for(let i=0;i<8;i++) specimenOval(g,0,i*4-14,51-i*.8,2,-.08,'#faedd480');
-  }
   specimenOutline(g,fill,edge,()=>{
     g.moveTo(-38-abdomen*.45,0);
     g.bezierCurveTo(-35-abdomen*.45,-14-abdomen,-17,-21-abdomen*.65,2,-15);
@@ -1554,7 +1960,7 @@ function paintSideBeetle(g,bug,pose) {
   const hercules=shape==='twinHorns';
   const flower=bug.kind==='flower';
   const flying=pose.action==='fly';
-  const walking=pose.action==='crawl';
+  const walking=pose.action==='crawl'||pose.action==='emerge';
   const eating=pose.action==='eat';
   const horn=bug.traits?.horn;
   const outline=stag||hercules?'#151619':flower?'#252720':'#2e211a';
@@ -1684,32 +2090,66 @@ function paintSideMoth(g,bug,pose) {
   }
 }
 
+function groundContact(bug,pose) {
+  const spec=species[bug.kind];
+  const adult=bug.stage===adultStage(spec);
+  const {kind}=bug;
+  const scale=adult?adultScale(bug):larvalScale(bug);
+  let feet=kind==='silk'?(adult?12:15):kind==='flower'?(adult?14*.8:12):adult?14:22;
+  if(adult&&hasStagJaws(spec.headShape)) feet*=.83;
+  if(kind==='mantis') feet=13;
+  if(kind==='cricket') feet=15;
+  if(kind==='antlion') feet=adult?11:15;
+  const air=pose.ground-pose.y;
+  const sole=pose.ground+12;
+  const contact=pose.action==='emerge'?Math.max(0,Math.min(1,(231-pose.y)/22)):1;
+  return {scale,sole,air,feet,offset:(12-feet*scale)*contact};
+}
 function drawInsect(bug,pose,g=ctx,plate=false) {
   const spec=species[bug.kind];
-  const adult=bug.stage===spec.instars+1;
+  const adult=bug.stage===adultStage(spec);
   g.save();
   if(bug.infectionDays&&!plate&&!bug.death) g.filter='saturate(.5)';
   g.translate(pose.x,pose.y);
+  if(!plate&&!isPupa(bug)&&!pose.pit&&
+      (pose.y<=pose.ground&&pose.ground<221||pose.action==='emerge')) {
+    const {offset,feet}=groundContact(bug,pose);
+    g.translate(0,offset);
+    if(!adult&&bug.kind!=='flower') pose={...pose,groundFeet:feet};
+  }
   if(plate) g.scale(1.24,1.24);
-  if(adult) {
-    const scale=plate?1:.66+(bug.size||spec.sizes[bug.sex][0])/spec.sizes[bug.sex][1]*.38;
+  if(spec.youngFood) {
+    if(isPupa(bug)) drawSandCocoon(g,0,0,cocoonScale(bug),false);
+    else {
+      const scale=adult?adultScale(bug,plate):larvalScale(bug);
+      g.scale((plate?1:pose.facing??1)*scale,scale);
+      if(pose.climbAngle) g.rotate(pose.climbAngle);
+      if(pose.pitAngle) g.rotate(pose.pitAngle);
+      if(bug.kind==='antlion') paintAntlion(g,pose,adult);
+      else if(bug.kind==='mantis') paintMantis(g,bug,pose,adult);
+      else paintCricket(g,bug,pose,adult);
+    }
+  } else if(adult) {
+    const scale=adultScale(bug,plate);
     g.scale(scale,scale);
-    if(hasStagJaws(spec.headShape)) g.scale(plate?.94:1.04,plate?1.06:.83);
-    if(bug.kind==='flower') g.scale(plate?1:.82,plate?.95:.8);
+    if(hasStagJaws(spec.headShape)&&!plate) g.scale(1,.83);
+    if(bug.kind==='flower') g.scale(1,plate?.95:.8);
     if(plate) {
       if(bug.kind==='silk') paintMoth(g,bug,pose);else paintBeetle(g,bug,pose);
     } else {
       g.scale(pose.facing,1);
       if(pose.action==='fly') g.rotate(-.15);
+      if(pose.climbAngle) g.rotate(pose.climbAngle);
       if(bug.kind==='silk') paintSideMoth(g,bug,pose);else paintSideBeetle(g,bug,pose);
     }
   } else if(bug.stage===spec.instars) {
     const motion=plate?undefined:pose.pupaMotion;
-    if(!plate) g.scale(pose.facing??1,1);
+    const scale=pupaScale(bug);
+    g.scale((plate?1:pose.facing??1)*scale,scale);
     if(motion?.rock) g.rotate(motion.rock);
     paintPupa(g,bug,plate,false,motion?.abdomen);
   } else {
-    const scale=.64+bug.stage*(bug.kind==='silk'?.10:.15);
+    const scale=larvalScale(bug);
     const backCrawl=bug.kind==='flower'&&!plate;
     const facing=pose.turnProgress===undefined?pose.facing:1;
     g.scale(facing*scale,backCrawl?-scale:scale);
@@ -1719,7 +2159,227 @@ function drawInsect(bug,pose,g=ctx,plate=false) {
   g.restore();
 }
 function sawdustProgress(floor) {
-  return floor.tunnels??=sawdustRoutes.map(()=>0);
+  return floor.tunnels??=Array(sawdustRations).fill(0);
+}
+function randomBetween(min,max) {
+  return Math.round(min+Math.random()*(max-min));
+}
+function burrowWidth(bug) {
+  const radius=Math.max(...grubShapes[bug.kind].radii);
+  return Math.max(6,(2*radius+7)*larvalScale(bug));
+}
+function sawdustRoute(floor,index,bug) {
+  if(!floor.routes) return sawdustRoutes[index];
+  if(floor.routes[index]) return floor.routes[index];
+  const direction=floor.direction??1;
+  const towardEnd=x=>direction===1?x:660-x;
+  const existing=floor.routes.filter(Boolean);
+  const forks=existing.flatMap(({approach,cut})=>cut.slice(1,-1).map((point,i)=>
+    ({point,tipY:cut.at(-1)[1],approach:[...approach,...cut.slice(1,i+2)]})))
+    .filter(({point:[x,y]})=>towardEnd(x)<526&&!existing.some(({cut})=>cut[0][0]===x&&cut[0][1]===y));
+  const fork=forks[Math.floor(Math.random()*forks.length)];
+  const [x,y]=fork?.point??floor.tunnelOrigin;
+  const length=Math.min(581-towardEnd(x),(64+105*larvalScale(bug))*randomBetween(88,114)/100);
+  const upper=fork?fork.tipY>255:Math.random()<.5;
+  const targetY=upper?randomBetween(240,252):randomBetween(261,274);
+  const bend=y+(targetY-y)*.56+randomBetween(-5,5);
+  const cut=[[x,y],[x+direction*length*.28,bend],[x+direction*length*.60,targetY+randomBetween(-3,3)],
+    [x+direction*length,targetY]];
+  const route={approach:fork?.approach??[floor.tunnelOrigin],cut};
+  floor.routes[index]=route;
+  save();
+  return route;
+}
+function drawSandCocoon(g,x,y,scale=1,empty=true) {
+  g.save();g.translate(x,y);g.scale(scale,scale);
+  specimenOval(g,0,0,23,19,-.14,specimenGradient(g,0,-19,0,19,['#ecd5a3','#c2a575','#94734f']),'#947451');
+  for(let i=0;i<23;i++) {
+    const angle=i*2.4,radius=(i%6+1)/7;
+    specimenOval(g,Math.cos(angle)*21*radius,Math.sin(angle)*17*radius,1.3,.75,angle,i%2?'#eed5a4':'#a2825b');
+  }
+  if(empty) specimenOval(g,15,-7,6,5,-.4,'#664d36','#e1c696');
+  g.restore();
+}
+function paintAntlion(g,pose,adult) {
+  const phase=pose.phase??0;
+  if(adult) {
+    const wingAngle=pose.action==='fly'?Math.sin(phase*1.7)*.31:0;
+    for(const far of [true,false]) for(let i=0;i<3;i++) {
+      const x=3+i*4;
+      const stride=pose.action==='crawl'?Math.sin(phase+(i+(far?1:0))*Math.PI):0;
+      specimenLine(g,[[x,1],[x-5,5],[x+(i-1)*8+stride*3,(far?9:11)-Math.max(0,stride)*3]],
+        far?'#867655':'#655538',far?1:1.35);
+    }
+    specimenOval(g,-5,0,35,3.5,-.025,'#5e5742','#514835');
+    for(const side of [-1,1]) {
+      g.save();g.rotate(side*(.14+wingAngle));
+      specimenOutline(g,'#ecefe5a8','#9eaa9a',()=>{
+        g.moveTo(15,-2);g.bezierCurveTo(2,-18,-38,-21,-53,-10);
+        g.bezierCurveTo(-47,5,-12,5,15,-2);
+      });
+      specimenLine(g,[[11,-2],[-16,-8],[-47,-10]],'#8c9d8b',.85);
+      for(let i=0;i<6;i++) specimenLine(g,[[-7-i*6,-6-i*.6],[-14-i*6,-13+i*.36]],'#a6b4a0',.7);
+      g.restore();
+    }
+    specimenOval(g,22,-2,7,5,0,'#655b43','#514835');
+    specimenLine(g,[[24,-5],[31,-11],[37,-12]],'#4f4635',1.3);
+    specimenLine(g,[[26,-3],[34,-7],[40,-6]],'#4f4635',1);
+    return;
+  }
+  const jawsOnly=pose.action==='pitWait'||pose.action==='eat';
+  const color=specimenGradient(g,0,-18,0,13,['#c8a481','#9d775c','#6a4e3e']);
+  if(!jawsOnly) {
+    for(let i=0;i<3;i++) {
+      const root=9-i*7,shift=Math.sin(phase+i*1.9)*2;
+      specimenLine(g,[[root,5],[root-6,10],[root-4+shift,15]],'#805e48',2.4);
+      specimenLine(g,[[root,-4],[root-7,-9],[root-5-shift,-13]],'#94745b',1.7);
+    }
+    specimenOutline(g,color,'#785942',()=>{
+      g.moveTo(13,-6);g.bezierCurveTo(2,-21,-23,-20,-34,-8);
+      g.bezierCurveTo(-39,5,-29,14,-16,14);g.quadraticCurveTo(2,13,13,-6);
+    });
+    for(let i=0;i<5;i++) {
+      const x=-29+i*8;
+      specimenLine(g,[[x,-10],[x-3,0],[x,10]],'#806047',1.1);
+      specimenOval(g,x+1,2,1.6,1.3,0,'#715140');
+    }
+  }
+  specimenOval(g,14,-1,jawsOnly?7:11,jawsOnly?4.3:7,-.07,'#9d7655','#674732');
+  const pinch=pose.action==='eat'?Math.sin(phase*3)*2:0;
+  for(const side of [-1,1]) {
+    specimenOutline(g,'#50352a',null,()=>{
+      g.moveTo(18,side*3);g.quadraticCurveTo(34,side*(7+pinch),37,side*1);
+      g.lineTo(32,side*2);g.lineTo(28,side*2.7);g.lineTo(27,side*1);
+      g.quadraticCurveTo(23,side*1,18,side*1);
+    });
+  }
+}
+function mantisGrab(phase) {
+  return Math.max(0,Math.sin(phase*1.6))**4;
+}
+function mantisForeleg(grab,near) {
+  const depth=near?2:-3;
+  return [[19,-27+depth],[7+12*grab,-8+depth],[34+6*grab,-20+5*grab+depth],
+    [13+30*grab,-10+11*grab+depth],[21+29*grab,-8+9*grab+depth]];
+}
+function paintMantis(g,bug,pose,adult) {
+  const phase=pose.phase??0;
+  const walking=pose.action==='crawl'||pose.action==='stalk';
+  const grab=pose.action==='eat'?(pose.grab??mantisGrab(phase)):0;
+  const slender=adult&&bug.sex==='수컷';
+  const drawLegs=near=>{
+    const main=near?'#6d8d43':'#4b6332';
+    const light=near?'#a5ba68':'#7e9656';
+    for(const rear of [false,true]) {
+      const hip=rear?-15:-5;
+      const stride=phase+(near===rear?Math.PI:0);
+      const step=walking?6*Math.sin(stride):0;
+      const foot=(rear?-51:0)+step+(near?0:7);
+      const y=(near?13:11)-(walking?4*Math.max(0,Math.cos(stride)):0);
+      const knee=[rear?-39+step*.5:-16+step*.6,rear?-14:-3];
+      specimenLine(g,[[hip,-9],knee],main,near?2.1:1.7);
+      specimenLine(g,[knee,[foot,y],[foot+5,y+.5]],light,near?1.18:.95);
+      specimenOval(g,knee[0],knee[1],1.15,1.15,0,main);
+      specimenLine(g,[[foot+4,y+.5],[foot+6,y-.2]],'#4c5933',.75);
+    }
+    const [base,coxa,knee,claw,toes]=mantisForeleg(grab,near);
+    specimenLine(g,[base,coxa],main,near?3.7:3);
+    specimenLine(g,[[base[0]-1,base[1]],[coxa[0]-1,coxa[1]-1]],light,.9);
+    specimenOval(g,base[0],base[1]+1,1.35,1.65,.3,'#bd813f');
+    const angle=Math.atan2(knee[1]-coxa[1],knee[0]-coxa[0]);
+    specimenOval(g,(coxa[0]+knee[0])*.5,(coxa[1]+knee[1])*.5,
+      Math.hypot(knee[0]-coxa[0],knee[1]-coxa[1])*.55,near?2.8:2.2,angle,light,main);
+    specimenLine(g,[knee,claw],main,near?2:1.5);
+    for(let i=0;i<5;i++) {
+      const t=.24+i*.13;
+      const x=coxa[0]+(knee[0]-coxa[0])*t,y=coxa[1]+(knee[1]-coxa[1])*t;
+      specimenLine(g,[[x,y+1.3],[x-1.7,y+3.6]],'#526233',.75);
+    }
+    specimenLine(g,[claw,[claw[0]+1,claw[1]-2]],'#48532e',1.15);
+    specimenLine(g,[claw,toes,[toes[0]+2,toes[1]+1]],light,.85);
+  };
+  drawLegs(false);
+  const belly=adult?(slender?6:8):5;
+  const abdomen=specimenGradient(g,0,-25,0,0,['#b4ca78','#819e4f','#526e36']);
+  specimenOutline(g,abdomen,'#5d773c',()=>{
+    g.moveTo(0,-13);
+    g.bezierCurveTo(-10,-20,-30,-14-belly,-53,adult?-10:-24);
+    g.bezierCurveTo(-53,-4,-25,-3+belly,-10,-5);
+    g.quadraticCurveTo(-2,-6,0,-13);
+  });
+  for(let i=0;i<6;i++) {
+    const x=-17-i*5.4;
+    specimenLine(g,[[x-2,adult?-13:-15-i*.85],[x+1,-7],[x,-6+belly*.5-i*.55]],'#66843c',.65);
+  }
+  if(adult) {
+    const wing=specimenGradient(g,0,-22,0,-3,['#c0cb86','#8da656','#637f3d']);
+    specimenOutline(g,wing,'#708749',()=>{
+      g.moveTo(-3,-15);g.bezierCurveTo(-14,-26,-39,-20,-55,-10);
+      g.bezierCurveTo(-41,-6,-19,-7,-3,-12);
+    });
+    specimenLine(g,[[-52,-10],[-37,-12],[-23,-15],[-6,-15]],'#c6d299',.85);
+    for(let i=0;i<5;i++) specimenLine(g,[[-15-i*7,-14],[-23-i*6,-9]],'#a0b56c',.55);
+  }
+  specimenOutline(g,'#86a054','#557338',()=>{
+    g.moveTo(-13,-12);g.quadraticCurveTo(3,-20,12,-30);
+    g.quadraticCurveTo(18,-34,23,-30);g.lineTo(25,-26);
+    g.quadraticCurveTo(16,-27,10,-19);g.quadraticCurveTo(0,-10,-9,-7);
+    g.quadraticCurveTo(-13,-8,-13,-12);
+  });
+  specimenLine(g,[[-10,-12],[2,-18],[14,-29],[22,-29]],'#b7cc80',1.1);
+  drawLegs(true);
+  const nod=pose.action==='eat'?1.2*Math.sin(phase*3):.55*Math.sin(phase);
+  g.save();
+  g.translate(25,-33+nod);
+  const head=specimenGradient(g,0,-9,3,9,['#b5cb78','#98ad60','#6f8b45']);
+  specimenOutline(g,head,'#57733c',()=>{
+    g.moveTo(-5,-5);g.quadraticCurveTo(0,-11,7,-8);g.quadraticCurveTo(12,-7,10,-2);
+    g.quadraticCurveTo(8,2,6,7);g.quadraticCurveTo(4,9,2,6);
+    g.quadraticCurveTo(0,3,-4,0);g.quadraticCurveTo(-7,-1,-5,-5);
+  });
+  specimenOval(g,8,-5,2.8,3.4,.25,'#a6b972','#5c773d');
+  specimenOval(g,-1,-5,4.1,3.6,-.3,'#b5c57f','#627d44');
+  specimenOval(g,.5,-5.6,.85,.8,0,'#465731');
+  specimenLine(g,[[3,5],[5,7],[7,6]],'#596b39',1);
+  specimenLine(g,[[5,7],[7,10],[9,9]],'#7f9354',.65);
+  for(const side of [-1,1]) {
+    const sway=Math.sin(phase+side)*1.6;
+    g.beginPath();g.moveTo(3+side*1.5,-6);
+    g.bezierCurveTo(7,-16,16+side*4,-22+sway,28+side*5,-25+sway);
+    g.lineWidth=side===1?.86:.67;g.strokeStyle='#687c4b';g.stroke();
+  }
+  g.restore();
+}
+function paintCricket(g,bug,pose,adult) {
+  const phase=pose.phase??0;
+  const walking=pose.action==='crawl';
+  const jumping=pose.action==='hop';
+  for(const side of [-1,1]) {
+    const gait=walking?Math.sin(phase+side*Math.PI/2):0;
+    const step=gait*5;
+    const sole=side===1?15:13;
+    specimenLine(g,[[6,-3],[9+step,4],[17+step,sole-Math.max(0,gait)*3]],'#624839',2.2);
+    specimenLine(g,[[0,-4],[-5-step,5],[4-step,sole-Math.max(0,-gait)*3]],'#624839',2.2);
+    specimenOval(g,-12,-3,15,4.8,-.64,'#4b372c','#31261d');
+    specimenLine(g,[[-21,6],[-31,jumping?-2:sole],[-17,jumping?-4:sole]],'#504031',2.7);
+  }
+  const shell=specimenGradient(g,0,-19,0,7,['#625247','#3d3029','#271f1c']);
+  specimenOval(g,-13,-6,25,10,-.14,shell,'#2d241f');
+  if(adult) {
+    g.save();g.translate(-2,-9);
+    if(pose.action==='chirp') g.rotate(.17+Math.sin(phase*5)*.075);
+    specimenOval(g,-12,-2,24,7,-.14,shell,'#271f1c');
+    for(let i=0;i<4;i++) specimenLine(g,[[-30+i*3,-5],[-12+i*2,-4],[2,-1+i]],'#786355',.75);
+    specimenOval(g,3,-5,3,2,.12,'#dfc28b');
+    if(pose.action==='chirp') specimenOval(g,1,-9,2,1.35,.12,'#bf9c65');
+    g.restore();
+    if(bug.sex==='암컷') specimenLine(g,[[-33,-1],[-47,.2],[-57,-1]],'#433327',1.7);
+  }
+  specimenOval(g,10,-7,9,9,.1,shell,'#2c211e');
+  specimenOval(g,20,-9,10,8,.22,shell,'#201a18');
+  specimenOval(g,23,-11,2.2,1.8,0,'#161413');
+  specimenLine(g,[[24,-14],[37,-23],[59,-29]],'#493a31',1.15);
+  specimenLine(g,[[24,-12],[39,-18],[61,-19]],'#493a31',.95);
 }
 function measureTunnel(points,roundCorners=true) {
   if(roundCorners&&points.length>2) {
@@ -1752,7 +2412,7 @@ function tunnelPoint({points,distances,length},distance) {
 function distanceOnTunnel(path,x,y) {
   for(let i=1;i<path.points.length;i++) {
     const [ax,ay]=path.points[i-1], [bx,by]=path.points[i];
-    if(x<ax-.01||x>bx+.01||bx===ax) continue;
+    if(x<Math.min(ax,bx)-.01||x>Math.max(ax,bx)+.01||bx===ax) continue;
     const t=Math.max(0,Math.min(1,(x-ax)/(bx-ax)));
     if(Math.abs(y-ay-(by-ay)*t)<1) return path.distances[i-1]+(path.distances[i]-path.distances[i-1])*t;
   }
@@ -1761,16 +2421,17 @@ function distanceOnTunnel(path,x,y) {
 function bendLarvaAlongTunnel(segments,pose,backCrawl) {
   const {tunnelPath:path,tunnelDistance:distance,tunnelScale:scale}=pose;
   const facing=pose.turnProgress===undefined?pose.facing:1;
+  const direction=path.points.at(-1)[0]<path.points[0][0]?-1:1;
   const yScale=backCrawl?-scale:scale;
   for(const segment of segments) {
-    const along=distance+segment.x*scale*facing;
+    const along=distance+segment.x*scale*facing*direction;
     const [x,y]=tunnelPoint(path,along);
     const overhang=along-Math.max(0,Math.min(path.length,along));
-    segment.x=(x+overhang-pose.x)/(scale*facing);
+    segment.x=(x+overhang*direction-pose.x)/(scale*facing);
     segment.y+=(y-pose.y)/yScale;
     const [nextX,nextY]=tunnelPoint(path,along+3);
     const [previousX,previousY]=tunnelPoint(path,along-3);
-    segment.angle+=Math.atan2(nextY-previousY,nextX-previousX)*yScale/(scale*facing);
+    segment.angle+=Math.atan2(nextY-previousY,Math.abs(nextX-previousX))*yScale/(scale*facing)*direction;
   }
 }
 function makeTunnelOuting(gait,from,to,restAt,returnTo) {
@@ -1789,18 +2450,23 @@ function makeTunnelOuting(gait,from,to,restAt,returnTo) {
 }
 function makeTunnelScene(bug,now,food,eating,previous) {
   const floor=game.floor;
-  const dayUsed=sawdustRoutes.length-floor.left;
+  const dayUsed=sawdustRations-floor.left;
   const progress=sawdustProgress(floor);
   const available=progress.findIndex((value,index)=>index<=dayUsed&&value<1);
   const lastDug=progress.findLastIndex(value=>value>0);
   const ration=eating&&available>=0?available:Math.max(0,lastDug);
-  const route=sawdustRoutes[ration];
+  const route=sawdustRoute(floor,ration,bug);
+  const width=burrowWidth(bug);
+  if(floor.width!==width) {
+    floor.width=width;
+    save();
+  }
   const gait=larvalGaits[bug.kind];
   const approach=measureTunnel(route.approach);
   const cut=measureTunnel(route.cut);
   const path=measureTunnel([...approach.points,...cut.points.slice(1)],false);
   const startProgress=progress[ration];
-  const scale=.64+bug.stage*.15;
+  const scale=larvalScale(bug);
   const mouthReach=scale*(bug.kind==='flower'?48:51);
   const rootAt=progress=>Math.max(0,approach.length+cut.length*progress-mouthReach);
   const portions=eating?[.5,1].filter(end=>end>startProgress):[];
@@ -1824,25 +2490,26 @@ function makeTunnelScene(bug,now,food,eating,previous) {
   });
   const patrolEnd=rootAt(portions.at(-1)??startProgress);
   const patrol=makeTunnelOuting(gait,patrolEnd,patrolEnd,restAt,restAt);
-  const entry=floor.entry?.progress<1?makeShaftEntry(floor.entry,gait):null;
+  const direction=floor.direction??1;
+  const entry=floor.entry?.progress<1?makeShaftEntry(floor.entry,gait,floor.tunnelOrigin,direction):null;
   return {bug,stage:bug.stage,ground:260,food,eating,floor,ration,dayUsed,started:now,tunnel:true,
-    gait,path,cut,start:approach.length,scale,outings,patrol,entry,originalRest};
+    gait,path,cut,start:approach.length,scale,direction,outings,patrol,entry,originalRest};
 }
-function shaftPath({x,y}) {
-  const dx=tunnelHome[0]-x;
+function shaftPath({x,y},home=tunnelHome) {
+  const dx=home[0]-x;
   const depth=Math.min(275,Math.max(250,y+16));
   const points=[[x,y],[x+dx*.03,Math.min(depth,y+18)],
-    [x+dx*.30,depth],[x+dx*.74,tunnelHome[1]],tunnelHome];
+    [x+dx*.30,depth],[x+dx*.74,home[1]],home];
   return measureTunnel(points.filter(([px,py],i)=>i===0||px!==points[i-1][0]||py!==points[i-1][1]));
 }
-function makeShaftEntry(soil,gait) {
-  const path=shaftPath(soil);
-  const facing=soil.x>tunnelHome[0]?-1:1;
+function makeShaftEntry(soil,gait,home=tunnelHome,direction=1) {
+  const path=shaftPath(soil,home);
+  const facing=soil.x>home[0]?-1:1;
   const turnMs=1700+gait.period;
   const start=soil.progress;
   const firstTurn=start===0&&soil.facing!==facing&&!reducedMotion.matches?turnMs:0;
   const digMs=Math.max(1,path.length*(1-start)/24*1000);
-  const lastTurn=facing===-1&&!reducedMotion.matches?turnMs:0;
+  const lastTurn=facing!==direction&&!reducedMotion.matches?turnMs:0;
   return {shaft:true,path,start,facing,firstTurn,digMs,lastTurn,duration:firstTurn+digMs+lastTurn};
 }
 function recordShaftProgress(soil,progress) {
@@ -1877,10 +2544,10 @@ function shaftPose(scene,elapsed) {
     bodyLength:1-.15*tilt*(1+Math.cos(phase))/2,chipEffort:tilt*(1-Math.cos(phase))/2};
 }
 function tunnelLarvalPose(scene,elapsed,still) {
-  const {path,gait,ground}=scene;
+  const {path,gait,ground,direction=1}=scene;
   if(still) {
     const [x,y]=tunnelPoint(path,scene.originalRest);
-    return {x,y,ground,action:'rest',phase:0,facing:1,bodyLength:.9};
+    return {x,y,ground,action:'rest',phase:0,facing:direction,bodyLength:.9};
   }
   let remaining=elapsed;
   let outing=scene.patrol;
@@ -1910,7 +2577,7 @@ function tunnelLarvalPose(scene,elapsed,still) {
     const push=(1-Math.cos(phase))/2;
     const effort=moving?Math.min(1,time*strides*5,(1-time)*strides*5):Math.sin(Math.PI*time)*(action==='turn'?.32:0);
     if(digging) growTunnel(scene,front);
-    return {x,y,ground,phase,effort,action,facing,nose,tunnelPath:path,tunnelDistance:distance,tunnelScale:scene.scale,
+    return {x,y,ground,phase,effort,action,facing:facing*direction,nose,tunnelPath:path,tunnelDistance:distance,tunnelScale:scene.scale,
       turnProgress:action==='turn'?time:undefined,returning:facing===-1,patrolling:outing===scene.patrol,
       bodyLength:1-effort*(digging?.25:.12)*(1-push),pitch:digging?effort*(.04+.08*push):0,
       chipEffort:digging?effort*push:0};
@@ -1919,28 +2586,72 @@ function tunnelLarvalPose(scene,elapsed,still) {
 function growTunnel(scene,front) {
   const progress=sawdustProgress(scene.floor);
   const next=Math.min(1,front);
-  if(next<=progress[scene.ration]) return;
+  const gain=next-progress[scene.ration];
+  if(gain<=0||(next<1&&gain<1e-9)) return;
   const lastBucket=Math.floor(progress[scene.ration]*16);
   progress[scene.ration]=next;
   if(Math.floor(next*16)>lastBucket) save();
 }
+function adultFoodSite(bug) {
+  return bug.kind==='hercules'?Math.min(511,614-56*adultScale(bug)):511;
+}
 function makeScene(bug,now,previous) {
   const {kind,stage} = bug;
   const silk = kind === 'silk';
-  const pupa = stage === species[kind].instars;
+  const pupa = isPupa(bug);
   const adult = isAdult();
   const supplied = game.floor?.kind==='wood';
   const food = careNeeds(bug).food;
   const eating = food && nutrition(food);
   const ground = !adult&&!silk&&supplied ? 260 : 209;
+  if(kind==='antlion'&&!adult&&!pupa) {
+    const floor=game.floor;
+    const pitStarted=scene?.bug===bug&&scene.floor===floor?scene.pitStarted:now;
+    const huntStart=floor?.pitReady?now:Math.max(now,pitStarted+4200);
+    return {bug,stage,ground,food,eating,floor,pitStarted,huntStart,started:now,antPit:true,
+      antCaught:eating&&!!game.food.caught};
+  }
+  if(kind==='mantis'&&eating) {
+    const scale=adult?adultScale(bug):larvalScale(bug);
+    const prey=mantisPreySites.slice(-2*game.food.left);
+    const alreadyCaught=game.food.caught??0;
+    const home=previous?.x??285;
+    const phases=[{action:'rest',to:home,ms:650,facing:previous?.facing??1}];
+    for(let index=alreadyCaught;index<2;index++) {
+      const x=prey[index];
+      const from=phases.at(-1).to;
+      const facing=x>=from?1:-1;
+      const to=x-facing*45*scale;
+      phases.push({action:'stalk',to,ms:Math.max(800,Math.abs(to-from)*16),facing:Math.sign(to-from)||facing},
+        {action:'eat',to,ms:1400,facing,prey:index});
+    }
+    phases.push({action:'rest',to:phases.at(-1).to,ms:800,facing:phases.at(-1).facing});
+    return {bug,stage,ground,food,eating,home,phases,prey,alreadyCaught,started:now,
+      duration:phases.reduce((sum,step)=>sum+step.ms,0)};
+  }
+  if(species[kind].nymph) {
+    const home=kind==='mantis'?285:252;
+    const dish=eating?481:398;
+    const phases=[
+      {action:'rest',to:home,ms:1100},
+      {action:'crawl',to:dish,ms:3200},
+      {action:eating?'eat':'rest',to:dish,ms:2300},
+      {action:kind==='cricket'?'hop':'crawl',to:home,ms:kind==='cricket'?1550:3000}
+    ];
+    if(kind==='cricket'&&adult&&bug.sex==='수컷') phases.push({action:'chirp',to:home,ms:2000});
+    return {bug,stage,ground,food,eating,home,phases,
+      duration:phases.reduce((sum,step)=>sum+step.ms,0),started:now};
+  }
   const canFly=!silk&&bug.traits?.wing===undefined;
   const walkPenalty=(bug.traits?.legs?.length??0)*480;
   if(!pupa&&!adult&&supplied&&food==='wood') return makeTunnelScene(bug,now,food,eating,previous);
   if(!adult&&!pupa) return makeLarvalScene(bug,now,ground,food,eating);
-  const home = pupa ? 312 : 235;
-  const dish=eating ? (food==='wood'?352:adult?482:465) : 385;
+  const justClimbed=previous?.exitProgress===1;
+  const home = justClimbed?previous.x:pupa?312:235;
+  const foodPosition=adult&&kind==='hercules'?adultFoodSite(bug)-43*adultScale(bug):482;
+  const dish=eating?foodPosition:385;
   const phases=pupa ? [] : [
-    {action:'rest',to:home,ms:1000},
+    {action:'rest',to:home,ms:1000,facing:justClimbed?previous.facing:1},
     {action:'crawl',to:dish,ms:2800+walkPenalty},
     {action:eating?'eat':'rest',to:dish,ms:2200},
     {action:canFly?'fly':'crawl',to:home,ms:canFly?2600:4200+walkPenalty}
@@ -1953,7 +2664,7 @@ function makeLarvalScene(bug,now,ground,food,eating) {
   const gait=larvalGaits[bug.kind];
   const silk=bug.kind==='silk';
   const buried=ground>240;
-  const dish=silk&&eating?475:buried?332:350;
+  const dish=silk&&eating?497-50*larvalScale(bug):buried?332:350;
   const home=dish-gait.range;
   const strides=Math.max(3,Math.round(gait.range/(gait.stride*(.78+bug.stage*.10))));
   const turnTime=1700+gait.period;
@@ -2003,6 +2714,32 @@ function larvalPose(scene,elapsed,still) {
 function pupaSite(bug) {
   return bug.pupaSite??{x:312,y:bug.kind!=='silk'&&game.floor?.kind==='wood'?260:209,facing:1};
 }
+function buriedExitPath(bug) {
+  const {x,y,facing}=pupaSite(bug);
+  const scale=adultScale(bug);
+  const margin=Math.max(35,50*scale);
+  const distance=36+37*scale;
+  const room=facing===1?624-margin-x:x-36-margin;
+  const direction=room>=distance*.72?facing:-facing;
+  const exitX=Math.max(36+margin,Math.min(624-margin,x+direction*distance));
+  return measureTunnel([[x,y],[x+(exitX-x)*.22,y-5],[x+(exitX-x)*.70,218],[exitX,209]]);
+}
+function undergroundEmergencePose(emergence,progress) {
+  const {path,bug}=emergence;
+  const reach=16+19*adultScale(bug);
+  const pushes=progress-.52*Math.sin(progress*10*Math.PI)/(10*Math.PI);
+  const travel=pushes*pushes*(3-2*pushes);
+  const distance=path.length*travel;
+  const [x,y]=tunnelPoint(path,distance);
+  const [aheadX,aheadY]=tunnelPoint(path,distance+10);
+  const [behindX,behindY]=tunnelPoint(path,distance-8);
+  const facing=path.points.at(-1)[0]<path.points[0][0]?-1:1;
+  const tilt=Math.atan2(aheadY-behindY,Math.abs(aheadX-behindX));
+  return {x,y,facing,ground:209,action:progress>=1?'crawl':'emerge',phase:progress*10*Math.PI,
+    climbAngle:tilt*Math.min(1,progress*8,(1-progress)*7)*.72,exitProgress:travel,
+    exitOpening:Math.min(1,(distance+Math.min(1,progress*8)*reach)/path.length),
+    nose:tunnelPoint(path,distance+reach)};
+}
 function currentPose(now) {
   const bug=game.bug;
   if(!bug) {scene=null;return null;}
@@ -2016,27 +2753,40 @@ function currentPose(now) {
       const motion=reducedMotion.matches?1:Math.min(1,elapsed/1000);
       const unfurl=reducedMotion.matches?1:Math.min(1,elapsed/3200);
       const site=pupaSite(bug);
-      return {x:site.x-site.facing*62*motion,y:site.y,ground:site.y,action:'dry',facing:-site.facing,phase:0,unfurl};
+      return {x:site.x-site.facing*(32+22*adultScale(bug))*motion,y:site.y,ground:site.y,action:'dry',facing:-site.facing,phase:0,unfurl};
     }
     silkEmergence=null;
+  }
+  let emerged;
+  if(undergroundEmergence?.bug===bug) {
+    const elapsed=Math.max(0,now-undergroundEmergence.started);
+    const progress=reducedMotion.matches?1:Math.max(0,Math.min(1,(elapsed-400)/3100));
+    emerged=undergroundEmergencePose(undergroundEmergence,progress);
+    if(progress<1&&game.floor===undergroundEmergence.floor) return emerged;
+    undergroundEmergence=null;
+    scene=null;
   }
   const {food}=careNeeds(bug);
   const eating=food&&nutrition(food);
   const ground=!isAdult()&&bug.kind!=='silk'&&game.floor?.kind==='wood'?260:209;
-  const tunnelChanged=scene?.tunnel&&(scene.floor!==game.floor||scene.dayUsed!==sawdustRoutes.length-game.floor.left);
-  if(!scene||scene.bug!==bug||scene.stage!==bug.stage||scene.ground!==ground||scene.food!==food||scene.eating!==eating||tunnelChanged) {
-    const previous=scene?.bug===bug?scene.lastPose:null;
-    const sameStage=previous&&scene.stage===bug.stage;
+  const tunnelChanged=scene?.tunnel&&(scene.floor!==game.floor||scene.dayUsed!==sawdustRations-game.floor.left);
+  const pitChanged=scene?.antPit&&scene.floor!==game.floor;
+  const liveFood=eating&&(food==='ants'||food==='prey')?game.food.left:0;
+  if(!scene||scene.bug!==bug||scene.stage!==bug.stage||scene.ground!==ground||scene.food!==food||scene.eating!==eating||tunnelChanged||pitChanged||scene.liveFood!==liveFood) {
+    const previous=emerged??(scene?.bug===bug?scene.lastPose:null);
+    const sameStage=scene?.bug===bug&&scene.stage===bug.stage;
     const startingMeal=eating&&(!scene?.eating||scene.food!==food);
     scene=makeScene(bug,now,previous);
+    scene.liveFood=liveFood;
     const adult=isAdult();
-    if(previous&&!scene.pupa&&!scene.entry&&(!adult||sameStage)) {
-      if(startingMeal&&!scene.tunnel) {
+    const walking=adult||species[bug.kind].nymph;
+    if(previous&&!scene.pupa&&!scene.entry&&!scene.antPit&&(!adult||sameStage||emerged||species[bug.kind].nymph)) {
+      if(startingMeal&&!scene.tunnel&&!scene.prey) {
         const mealIndex=scene.phases.findIndex(step=>step.action==='eat');
         scene.phaseOffset=scene.phases.slice(0,mealIndex).reduce((sum,step)=>sum+step.ms,0);
       }
       const next=poseInScene(scene,scene.phaseOffset??0);
-      if(adult) {
+      if(walking) {
         const airborne=previous.y<ground;
         const distance=Math.hypot(next.x-previous.x,next.y-previous.y);
         const speed=airborne?105:84/(1+(bug.traits?.legs?.length??0)*.17);
@@ -2049,7 +2799,7 @@ function currentPose(now) {
   let pose;
   if(elapsed>=entryTime) pose=poseInScene(scene,elapsed-entryTime+(scene.phaseOffset??0));
   else if(scene.entry.shaft) pose=shaftPose(scene,elapsed);
-  else if(isAdult()) pose=adultEntryPose(scene.entry,elapsed);
+  else if(isAdult()||species[bug.kind].nymph) pose=adultEntryPose(scene.entry,elapsed);
   else pose=larvalEntryPose(scene.entry,elapsed);
   if(scene.entry?.shaft&&elapsed>=entryTime) recordShaftProgress(scene.floor.entry,1);
   scene.lastPose=pose;
@@ -2124,49 +2874,115 @@ function pupaMotion(bug,elapsed) {
 function poseInScene(scene,elapsed) {
   if(scene.tunnel) return tunnelLarvalPose(scene,elapsed,reducedMotion.matches);
   if(scene.gait) return larvalPose(scene,elapsed,reducedMotion.matches);
+  if(scene.antPit) return antlionPitPose(scene,elapsed);
   if(scene.pupa) {
     const {bug,ground}=scene;
-    const buildTime=bug.progress===0?3400:0;
+    const buildTime=bug.progress===0&&bug.kind!=='antlion'?3400:0;
     const building=buildTime?Math.min(1,elapsed/buildTime):1;
     return {...pupaSite(bug),ground,action:building===1?'pupa':bug.kind==='silk'?'spin':'dig',
       building,phase:reducedMotion.matches?0:elapsed/100,
       pupaMotion:building===1?pupaMotion(bug,elapsed-buildTime):undefined};
   }
-  let remaining=elapsed%scene.duration;
+  let remaining=scene.prey?Math.min(elapsed,scene.duration-1):elapsed%scene.duration;
   let from=scene.home;
+  let caught=scene.alreadyCaught??0;
   for(const step of scene.phases) {
     if(remaining<step.ms) {
       const fraction=reducedMotion.matches?.5:remaining/step.ms;
-      const height=step.action==='fly'?Math.sin(Math.PI*fraction)*95:0;
-      return {x:from+(step.to-from)*fraction,y:scene.ground-height,ground:scene.ground,action:step.action,
-        phase:reducedMotion.matches?0:elapsed/78,facing:step.to<from?-1:1};
+      const height=step.action==='fly'?Math.sin(Math.PI*fraction)*95
+        :step.action==='hop'&&!reducedMotion.matches?Math.abs(Math.sin(Math.PI*fraction*3))*34:0;
+      const pose={x:from+(step.to-from)*fraction,y:scene.ground-height,ground:scene.ground,action:step.action,
+        phase:reducedMotion.matches?0:elapsed/78,facing:step.facing??(step.to<from?-1:1)};
+      if(scene.prey) {
+        pose.caught=caught;
+        if(step.prey!==undefined) {
+          pose.preyHold=step.prey;
+          pose.grab=Math.max(0,1-fraction*3.5);
+          pose.preySize=Math.min(1,(1-fraction)*2.5);
+        }
+      }
+      return pose;
     }
     remaining-=step.ms;
     from=step.to;
+    if(step.prey!==undefined) caught++;
   }
 }
-function drawPupaCover(bug,x,y,empty,motion) {
-  if(bug.kind==='silk') drawCocoon(ctx,x,y,1.5,silkId(bug),empty,motion);
-  else if(bug.kind==='flower') drawEarthenCocoon(ctx,x,y,1.25,empty,motion);
+const sandPitCenter=320;
+const mantisPreySites=[435,463,491,519,547,575];
+function sandPitY(x,progress=1) {
+  if(!progress) return 221;
+  const distance=Math.max(0,Math.abs(x-sandPitCenter)-5*progress);
+  const slope=Math.min(1,distance/(57*progress));
+  return 221+47*progress*(1-.85*slope**.68-.15*slope**2);
+}
+function antlionPitPose(scene,elapsed) {
+  const {floor,ground}=scene;
+  if(floor?.kind!=='sand') return {x:320,y:ground,facing:1,ground,action:'rest',phase:0};
+  const progress=floor.pitReady||reducedMotion.matches?1:Math.max(0,Math.min(1,(scene.started+elapsed-scene.pitStarted)/4200));
+  const scale=larvalScale(scene.bug);
+  if(progress<1) {
+    const orbit=progress*3*Math.PI;
+    const settle=Math.max(0,(progress-.82)/.18);
+    const x=sandPitCenter+Math.cos(orbit)*57*progress*(1-progress);
+    return {x,y:sandPitY(x,progress)-15*scale+(45*scale-4)*settle,ground,pitAngle:-Math.PI/2*settle,
+      facing:progress>.82||Math.sin(orbit)>=0?1:-1,action:'pitDig',phase:elapsed/95,pit:progress};
+  }
+  if(!floor.pitReady) {floor.pitReady=true;save();}
+  const time=scene.started+elapsed-scene.huntStart;
+  const hunt=scene.eating&&!scene.antCaught;
+  const feeding=hunt&&time>=4500&&time<6000;
+  const rise=feeding&&!reducedMotion.matches?Math.sin(Math.PI*(time-4500)/1500)*4:0;
+  const y=sandPitY(sandPitCenter)+30*scale-4-rise;
+  return {x:sandPitCenter,y,ground,facing:1,pitAngle:-Math.PI/2,action:feeding?'eat':'pitWait',
+    phase:reducedMotion.matches?0:elapsed/100,pit:1,antTime:hunt?time:null,antCaught:hunt&&time>=6000};
+}
+function pitAnt(time,pose,scale) {
+  if(time===null||time===undefined||time<900||time>=6000) return null;
+  if(time>=4500) {
+    return {x:sandPitCenter,y:pose.y-37*scale,angle:-.25,facing:1,size:Math.min(1,(6000-time)/850)};
+  }
+  let x,facing;
+  if(time<1650) {
+    x=401-(time-900)/750*44;
+    facing=-1;
+  } else if(time<3450) {
+    const t=(time-1650)/1800;
+    x=357-14*t+5*Math.sin(t*5*Math.PI)*Math.sin(t*Math.PI);
+    facing=1;
+  } else {
+    const t=(time-3450)/1050;
+    x=343-23*t**1.2;
+    facing=1;
+  }
+  const angle=Math.atan2(sandPitY(x+2)-sandPitY(x-2),4);
+  return {x:x+4*Math.sin(angle),y:sandPitY(x)-4*Math.cos(angle),angle,facing,size:1};
+}
+function drawPupaCover(bug,x,y,empty,motion,g=ctx,magnification=1) {
+  const scale=cocoonScale(bug)*magnification;
+  if(bug.kind==='silk') drawCocoon(g,x,y,scale,silkId(bug),empty,motion,bug);
+  else if(bug.kind==='flower') drawEarthenCocoon(g,x,y,scale,empty,motion);
+  else if(bug.kind==='antlion') drawSandCocoon(g,x,y,scale,empty);
 }
 function drawPupa(bug,pose) {
   const {x,y,building,phase,action}=pose;
   const silk=bug.kind==='silk';
   const cultivar=silkColors[silkId(bug)];
   if (action==='pupa') {
-    if(silk||bug.kind==='flower') drawPupaCover(bug,x,y,false,pose.pupaMotion);
+    if(insectLengths[bug.kind].cocoon) drawPupaCover(bug,x,y,false,pose.pupaMotion);
     else drawInsect(bug,pose);
     return;
   }
   const wobble=Math.sin(phase);
-  ctx.save();ctx.translate(x-4+wobble*2,y-4);ctx.scale(.71*(pose.facing??1),.71);
+  const scale=larvalScale(bug)*.83;
+  ctx.save();ctx.translate(x-4+wobble*2,y-4);ctx.scale(scale*(pose.facing??1),scale);
   if(bug.kind==='flower') ctx.scale(1,-1);
   paintLarva(ctx,bug,{phase,action:silk?'spin':'dig',bodyLength:.86+wobble*.07,
     pitch:silk?0:.16+wobble*.08,effort:reducedMotion.matches?0:.42});
   ctx.restore();
   for(let i=0;i<6;i++){
     const offset=(i-2.5)*12;
-    if(silk) line([[x+offset-8,y-11],[x+offset+wobble*3,y],[x+offset+7,y+10]],cultivar.shell[0],1.7);
+    if(silk) line([[x+offset-8,y-11],[x+offset+wobble*3,y],[x+offset+7,y+10]],cultivar.shell[i%2],1.7);
     else if(building>0) oval(x+offset,y-20+Math.sin(phase+i)*7,2+i%3,2,0,'#c39a71');
   }
 }
@@ -2174,7 +2990,7 @@ function drawPupa(bug,pose) {
 function drawSawdust(bug,pose,foreground) {
   const {action,x,y,phase,facing,bodyLength}=pose;
   if(pose.ground<240||!['forage','burrow','eat','shaftDig'].includes(action)) return;
-  const scale=.64+bug.stage*.15;
+  const scale=larvalScale(bug);
   if(!foreground) {
     if(scene?.tunnel) return;
     const length=32+24*bodyLength;
@@ -2193,12 +3009,16 @@ function drawSawdust(bug,pose,foreground) {
   }
 }
 
-function drawMulberry(cut) {
+function drawMulberry(cut,remaining) {
   ctx.save();
   ctx.translate(511,220);
   if(cut) {
-    for(const [x,y,angle] of [[-19,1,-.25],[-6,2,.22],[7,-5,-.16],[16,2,.26]]) {
+    const pieces=[[-19,1,-.25],[-6,2,.22],[7,-5,-.16],[16,2,.26]];
+    for(const [index,[x,y,angle]] of pieces.entries()) {
+      const portion=pieceRemaining(remaining,index,pieces.length);
+      if(!portion) continue;
       ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+      ctx.scale(.25+.75*portion,1);
       specimenOutline(ctx,'#72924d','#4f6e38',()=>{
         ctx.moveTo(-8,3);ctx.lineTo(-6,-4);ctx.lineTo(5,-5);ctx.lineTo(8,3);ctx.lineTo(2,6);
       });
@@ -2206,6 +3026,8 @@ function drawMulberry(cut) {
       ctx.restore();
     }
   } else {
+    const fraction=Math.min(1,remaining/4);
+    ctx.scale(.18+.82*fraction,.55+.45*fraction);
     specimenOutline(ctx,'#658b48','#476b3c',()=>{
       ctx.moveTo(-34,-1);ctx.lineTo(-26,-7);ctx.lineTo(-18,-7);ctx.lineTo(-16,-11);
       ctx.lineTo(-7,-9);ctx.lineTo(-2,-13);ctx.lineTo(8,-9);ctx.lineTo(16,-12);
@@ -2218,28 +3040,164 @@ function drawMulberry(cut) {
   }
   ctx.restore();
 }
-function cocoonEnvelope(g,rx,ry,fill,edge,bulge) {
+function pieceRemaining(amount,index,count) {
+  return Math.max(0,Math.min(1,amount-(count-1-index)));
+}
+function visibleFoodAmount(kind,left,pose,now) {
+  if(!left) {
+    foodBites=null;
+    return 0;
+  }
+  if(foodBites?.kind!==kind||foodBites.day!==game.day||foodBites.food!==game.food) {
+    foodBites={kind,day:game.day,food:game.food,elapsed:0,at:now,eating:false};
+  }
+  const eating=pose?.action==='eat';
+  const elapsed=now-foodBites.at;
+  if(eating&&foodBites.eating&&elapsed>0&&elapsed<=150) foodBites.elapsed+=elapsed;
+  foodBites.at=now;
+  foodBites.eating=eating;
+  // Preview bites from today's portion. Inventory is committed when the day advances.
+  const portion=products[kind]?.dye?3:foodUse(kind);
+  const progress=Math.min(.94,foodBites.elapsed/1650);
+  return Math.max(0,left-portion*progress);
+}
+function drawFood(bug,pose,now) {
+  const kind=bug?careNeeds(bug).food:null;
+  const dye=products[kind]?.dye;
+  const left=dye?(nutrition(kind)?3:0):(game.food?.kind===kind?game.food.left:0);
+  if(kind==='ants') {
+    if(left&&pose?.pit===1) {
+      if(pose.antCaught&&!game.food.caught) {
+        game.food.caught=1;
+        save();
+      }
+      const ant=pitAnt(pose.antTime,pose,larvalScale(bug));
+      if(ant) drawPrey(ant.x,ant.y,pose.phase,true,ant);
+    }
+    return;
+  }
+  if(kind==='prey') {
+    if(left&&pose) {
+      if(pose.caught>(game.food.caught??0)) {
+        game.food.caught=pose.caught;
+        save();
+      }
+      const {scale,offset}=groundContact(bug,pose);
+      for(const [index,x] of (scene?.prey??[]).entries()) {
+        if(index<(game.food.caught??0)) continue;
+        if(index===pose.preyHold) {
+          const [clawX,clawY]=mantisForeleg(pose.grab,true)[3];
+          drawPrey(pose.x+pose.facing*(clawX+2)*scale,pose.y+offset+clawY*scale,pose.phase,false,
+            {size:pose.preySize,facing:-pose.facing});
+        } else {
+          const walk=now/730+x;
+          drawPrey(x+2*Math.sin(walk),217,now/100+x,false,{facing:Math.cos(walk)<0?-1:1});
+        }
+      }
+    }
+    return;
+  }
+  const amount=visibleFoodAmount(kind,left,pose,now);
+  if(!amount) return;
+  if(kind==='leaf') {
+    drawMulberry(bug.stage<3,amount);
+  } else if(dye) {
+    const ration=silkColors[dye];
+    for(const [index,x] of [493,511,530].entries()) {
+      const portion=pieceRemaining(amount,index,3);
+      if(!portion) continue;
+      const width=3+7*portion;
+      oval(x,221,width,6,-.15,ration.shell[1],ration.edge);
+      oval(x-2,219.5,width*.5,2,-.18,ration.shell[0]);
+    }
+  } else {
+    const fraction=Math.min(1,amount/3);
+    const x=isAdult()?adultFoodSite(bug):511;
+    oval(x,226,35,9,0,'#ba9e70','#876c4b');
+    ctx.save();
+    ctx.translate(x,225);
+    ctx.scale(.13+.87*fraction,.35+.65*fraction);
+    if(kind==='jelly') {
+      oval(0,-5,17,9,-.12,'#eeb990');
+    } else if(kind==='banana') {
+      specimenOutline(ctx,'#f4dd91','#af8743',()=>{
+        ctx.moveTo(-19,-9);ctx.quadraticCurveTo(0,3,18,-13);
+        ctx.lineTo(20,-10);ctx.quadraticCurveTo(5,8,-14,1);ctx.lineTo(-19,-9);
+      });
+    } else if(kind==='grain') {
+      for(let i=0;i<9;i++) oval(i*17%33-16,i*13%9-9,2.9,1.5,i*.6,'#b5814a','#875b35');
+    } else if(kind==='nectar') oval(0,-5,15,4.5,0,'#e7c87e','#9e783f');
+    ctx.restore();
+  }
+}
+function drawPrey(x,y,phase,ant,{angle=0,facing=1,size=1}={}) {
+  const shade=ant?'#483327':'#747141';
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(angle);
+  ctx.scale(facing*size,size);
+  for(let i=0;i<3;i++) {
+    const joint=-i*3,step=Math.sin(phase+i*1.9)*1.2;
+    line([[joint,0],[joint+step-2,3]],shade,.8);
+    line([[joint,0],[joint-step-1,-3]],shade,.7);
+  }
+  oval(-5,0,3,2.3,-.1,shade);
+  oval(0,0,2,1.55,0,shade);
+  oval(3,0,1.7,1.7,0,shade);
+  line([[4,0],[6,-2],[8,-2]],shade,.65);
+  ctx.restore();
+}
+function drawSandPit(progress,phase,digging) {
+  const width=62*progress,depth=47*progress;
+  if(width<=0) return;
+  const sand=specimenGradient(ctx,0,221,0,221+depth,['#a88859','#d6b980','#916e48']);
+  specimenOutline(ctx,sand,'#a48155',()=>{
+    ctx.moveTo(sandPitCenter-width,221);
+    for(let i=1;i<=48;i++) {
+      const x=sandPitCenter+width*(i/24-1);
+      ctx.lineTo(x,sandPitY(x,progress));
+    }
+    ctx.quadraticCurveTo(sandPitCenter,221-8*progress,sandPitCenter-width,221);
+  });
+  if(digging&&!reducedMotion.matches) for(let i=0;i<5;i++) {
+    const toss=(phase*.13+i*.20)%1;
+    oval(320+(i%2?1:-1)*width*toss,221+depth*(1-toss)-Math.sin(toss*Math.PI)*20,1.6,.9,0,'#caa46b');
+  }
+}
+function traceCocoonEnvelope(g,rx,ry,bulge) {
+  g.beginPath();
   if(!bulge) {
-    specimenOval(g,0,0,rx,ry,0,fill,edge);
+    g.ellipse(0,0,rx,ry,0,0,Math.PI*2);
     return;
   }
   const k=.55228475;
-  g.beginPath();
   g.moveTo(0,-ry);
   g.bezierCurveTo(rx*k,-ry,rx,-ry*k,rx,0);
   g.bezierCurveTo(rx,ry*k,rx*k,ry,0,ry);
   g.bezierCurveTo(-rx*k,ry,-rx-bulge,ry*k+bulge,-rx-bulge,0);
   g.bezierCurveTo(-rx-bulge,-ry*k-bulge,-rx*k,-ry,0,-ry);
   g.closePath();
+}
+function cocoonEnvelope(g,rx,ry,fill,edge,bulge) {
+  traceCocoonEnvelope(g,rx,ry,bulge);
   g.fillStyle=fill;g.fill();
   g.lineWidth=.7;g.strokeStyle=edge;g.stroke();
 }
-function drawCocoon(g,x,y,scale=1,variety='white',empty=false,motion) {
+function drawCocoon(g,x,y,scale=1,variety='white',empty=false,motion,bug={kind:'silk'}) {
   const cultivar=silkColors[variety]??silkColors.white;
   const bulge=empty?0:(motion?.abdomen??0)*.48;
   g.save();g.translate(x,y);g.rotate(-.14+(empty?0:motion?.rock??0));g.scale(scale,scale);
   const silk=specimenGradient(g,-4,-11,3,11,cultivar.shell);
   cocoonEnvelope(g,29,10.5,silk,cultivar.edge,bulge);
+  if(!empty) {
+    g.save();
+    traceCocoonEnvelope(g,29,10.5,bulge);
+    g.clip();
+    g.globalAlpha*=.40;
+    g.scale(Math.min(.62,pupalLength(bug)/32*58/81)*(bug.pupaSite?.facing??1),.44);
+    paintPupa(g,bug,false,false,motion?.abdomen);
+    g.restore();
+  }
   for(const i of [-6,-3,1,4,7]) {
     g.beginPath();g.moveTo(-21-bulge*.7,i*(1+bulge*.08));g.quadraticCurveTo(1,i-3,24,i*.53);
     g.lineWidth=.65;g.strokeStyle=cultivar.shell[0]+'90';g.stroke();
@@ -2283,27 +3241,47 @@ function drawEarthenCocoon(g,x,y,scale=1,empty=true,motion) {
 }
 
 function drawSawdustTunnels(floor,pose) {
-  const progress=sawdustProgress(floor);
+  const sand=floor.kind==='sand';
+  const progress=sand?[]:sawdustProgress(floor);
   const tunnels=[];
+  const width=floor.width??29;
   const shaft=floor.entry;
   if(shaft?.progress>0) {
-    const path=shaftPath(shaft);
+    const path=shaftPath(shaft,floor.tunnelOrigin);
     const tilt=Math.min(1,shaft.progress*6,(1-shaft.progress)*8);
     const distance=Math.min(path.length,shaft.progress*path.length+shaft.reach*tilt);
-    tunnels.push(exposedSawdust(path,distance,shaft.progress<1));
+    tunnels.push({...exposedSawdust(path,distance,shaft.progress<1),width});
   }
-  const routes=shaft&&shaft.progress<1?[]:sawdustRoutes;
-  for(const [index,{cut}] of routes.entries()) {
-    if(!progress[index]) continue;
+  const routes=sand||shaft&&shaft.progress<1?[]:floor.routes??sawdustRoutes;
+  for(const [index,route] of routes.entries()) {
+    if(!route||!progress[index]) continue;
+    const {cut}=route;
     const path=measureTunnel(cut);
     const distance=progress[index]*path.length;
     const openEnd=progress[index]<1||(scene?.ration===index&&pose?.action==='forage');
-    const chambers=[.5,1].filter(meal=>progress[index]>=meal).map(meal=>tunnelPoint(path,meal*path.length-38));
-    tunnels.push({...exposedSawdust(path,distance,openEnd),chambers});
+    const chambers=[.5,1].filter(meal=>progress[index]>=meal).map(meal=>tunnelPoint(path,meal*path.length-width*.92));
+    tunnels.push({...exposedSawdust(path,distance,openEnd),chambers,width});
   }
-  const interior=specimenGradient(ctx,0,226,0,296,['#35281f','#392c22','#483428']);
+  const bug=game.bug;
+  if(floor.pupaChamber&&bug?.pupaSite?.y>=221&&hasBuriedPupa(bug)) {
+    const {x,y,facing}=bug.pupaSite;
+    const dug=pose?.building??1;
+    const length=(insectLengths[bug.kind].cocoon?.[0]??pupalLength(bug))*pixelsPerMillimetre;
+    const halfRun=length*.34*dug;
+    const chamber=measureTunnel([[x-facing*halfRun,y+2],[x,y],[x+facing*halfRun,y-2]]);
+    if(dug>0&&!sand) {
+      tunnels.push({...exposedSawdust(chamber,chamber.length,false),width:Math.min(66,length*.5)*(.4+.6*dug)});
+    }
+    if(isAdult()) {
+      const exit=undergroundEmergence?.bug===bug?undergroundEmergence.path:buriedExitPath(bug);
+      const opened=pose?.exitOpening??1;
+      const openingWidth=Math.max(10,adultScale(bug)*(sand?23:45));
+      if(opened>0) tunnels.push({...exposedSawdust(exit,exit.length*opened,opened<1),width:openingWidth});
+    }
+  }
+  const interior=specimenGradient(ctx,0,226,0,296,sand?['#a38256','#b7976a','#826747']:['#35281f','#392c22','#483428']);
   // Paint every outer edge before the shared interior so junctions have no individual outlines.
-  paintBurrowLayer(ctx,tunnels,'#5f442e',true);
+  paintBurrowLayer(ctx,tunnels,sand?'#bb9867':'#5f442e',true);
   paintBurrowLayer(ctx,tunnels,interior);
   return tunnels;
 }
@@ -2311,15 +3289,16 @@ function paintBurrowLayer(g,tunnels,fill,edge=false) {
   if(!tunnels.length) return;
   g.save();
   g.beginPath();g.rect(36,221,588,78);g.clip();
-  for(const {exposed,chambers=[],front} of tunnels) {
+  for(const {exposed,chambers=[],front,width=29} of tunnels) {
     if(front) {
       const {x,y,angle}=front;
       g.save();g.translate(x,y);g.rotate(angle);
       g.beginPath();g.rect(-800,-800,804,1600);g.clip();
       g.rotate(-angle);g.translate(-x,-y);
     }
-    line(exposed,fill,edge?35:29,g);
-    for(const [x,y] of chambers) oval(x,y,edge?30:27,edge?21:18,0,fill,undefined,g);
+    const border=edge?Math.min(6,width*.21):0;
+    line(exposed,fill,width+border,g);
+    for(const [x,y] of chambers) oval(x,y,width*.76+border/2,width*.64+border/2,0,fill,undefined,g);
     if(front) g.restore();
   }
   g.restore();
@@ -2336,7 +3315,7 @@ function drawLarvaInBurrow(bug,pose,tunnels) {
   mask.clearRect(0,0,660,365);
   larva.clearRect(0,0,660,365);
   paintBurrowLayer(mask,tunnels,'#fff');
-  if(pose.y<221||pose.action==='shaftDig') {
+  if(pose.y<221||pose.action==='shaftDig'||pose.action==='emerge') {
     mask.fillStyle='#fff';mask.fillRect(0,0,660,221);
   }
   drawInsect(bug,pose,larva);
@@ -2388,44 +3367,33 @@ function draw(now=performance.now()) {
   ctx.fillStyle='#a18162';ctx.fillRect(0,316,w,6);
   ctx.fillStyle='#eef6d52c';ctx.fillRect(34,31,592,269);
   const hasWood=game.floor?.kind==='wood';
-  ctx.fillStyle=hasWood?'#866345':game.floor?'#eee3ca':'#b9b9a2';ctx.fillRect(36,221,588,78);
+  const hasSand=game.floor?.kind==='sand';
+  ctx.fillStyle=hasWood?'#866345':hasSand?'#d4bb89':game.floor?'#eee3ca':'#b9b9a2';ctx.fillRect(36,221,588,78);
   for(let i=0;i<96;i++) {
     const x=47+i*71%565,y=226+i*i*23%67;
     oval(x,y,1.5+i%3,.75+i%2,i%5,hasWood?(i%2?'#a6825d':'#61482e'):'#938d7660');
   }
-  const tunnels=hasWood&&(scene?.tunnel||game.floor.tunnels)?drawSawdustTunnels(game.floor,pose):[];
+  if(hasSand&&bug?.kind==='antlion') drawSandPit(pose?.pit??(game.floor.pitReady?1:0),pose?.phase??0,pose?.action==='pitDig');
+  const tunnels=(hasWood&&(scene?.tunnel||game.floor.tunnels)||((hasWood||hasSand)&&game.floor.pupaChamber))
+    ?drawSawdustTunnels(game.floor,pose):[];
+  if(bug?.kind==='mantis'&&game.floor?.kind==='paper') {
+    line([[175,221],[216,188],[249,152],[302,125]],'#805c42',7);
+    line([[217,188],[248,183],[282,168]],'#977450',4);
+  }
   if(game.floor?.mold) drawMold(game.floor.mold);
   if(game.bark) {
     const spot={left:145,center:330,right:515}[game.bark];
     oval(spot,224,57,17,0,'#745537','#57462f');oval(spot-30,218,20,8,-.2,'#997450');
     line([[spot-40,225],[spot+7,216],[spot+37,222]],'#b68f66',2);
   }
-  const selectedFood=bug?careNeeds(bug).food:null;
-  const visibleFood=game.food?.left>0&&selectedFood===game.food.kind;
-  if(visibleFood&&game.food.kind==='leaf') {
-    drawMulberry(bug.stage<3);
-  } else if(visibleFood&&game.food.kind==='jelly') {
-    oval(511,226,35,9,0,'#ba9e70','#876c4b');
-    oval(511,220,17,9,-.12,'#eeb990');
-  } else if(visibleFood&&game.food.kind==='banana') {
-    oval(511,226,35,9,0,'#ba9e70','#876c4b');
-    specimenOutline(ctx,'#f4dd91','#af8743',()=>{
-      ctx.moveTo(492,216);ctx.quadraticCurveTo(511,228,529,212);
-      ctx.lineTo(531,215);ctx.quadraticCurveTo(516,233,497,226);ctx.lineTo(492,216);
-    });
-  } else if(products[selectedFood]?.dye) {
-    const ration=silkColors[products[selectedFood].dye];
-    for(const [x,y] of [[493,221],[511,220],[530,221]]) {
-      oval(x,y,10,6,-.15,ration.shell[1],ration.edge);
-      oval(x-2,y-1.5,5,2,-.18,ration.shell[0]);
-    }
-  }
+  drawFood(bug,pose,now);
   const trace=availableTrace(bug);
   if(trace) {
     const {x,y,facing}=pupaSite(bug);
-    if(bug.kind==='silk'||bug.kind==='flower') drawPupaCover(bug,x,y,true);
+    if(insectLengths[bug.kind].cocoon) drawPupaCover(bug,x,y,true);
     else {
-      ctx.save();ctx.translate(x,y);ctx.scale(facing,1);
+      const scale=pupaScale(bug);
+      ctx.save();ctx.translate(x,y);ctx.scale(facing*scale,scale);
       paintPupa(ctx,bug,false,true);
       ctx.restore();
     }
@@ -2441,15 +3409,35 @@ function draw(now=performance.now()) {
       ? (pose.ground===209&&bug.kind!=='flower'&&bug.kind!=='silk'?'사육통 바닥을 기어가는 중':larvalTravelLabel[bug.kind])
       : pose.action==='turn'?'몸을 굽혀 방향을 바꾸는 중':behaviorLabels[pose.action];
     if(behavior.textContent!==label) behavior.textContent=label;
-    if(!bug.death&&(!hasWood||pose.y<221)) {
-      oval(pose.x,pose.ground+13,pose.action==='fly'?23:41,3,0,'#52453245');
+    if(pose.action==='emerge'&&pose.exitProgress>.70) {
+      const contact=Math.min(1,(pose.exitProgress-.70)/.30);
+      ctx.save();ctx.globalAlpha*=contact;
+      oval(pose.x,222,41*contact,3,0,'#52453245');
+      ctx.restore();
+    } else if(!bug.death&&!isPupa(bug)&&pose.action!=='emerge'&&pose.ground<221&&!pose.pit) {
+      const {scale,sole,air}=groundContact(bug,pose);
+      const width=Math.max(2,36*scale);
+      ctx.save();
+      ctx.globalAlpha*=1-Math.max(0,Math.min(.65,air/145));
+      oval(pose.x,sole,width,Math.min(4,Math.max(1,width*.075)),0,'#52453245');
+      ctx.restore();
     }
     if(bug.death) drawDeadInsect(bug,pose);
     else if(pose.building!==undefined) drawPupa(game.bug,pose);
     else {
       drawSawdust(game.bug,pose,false);
-      if(hasWood&&!isAdult()&&(pose.y>=221||pose.action==='shaftDig')) drawLarvaInBurrow(bug,pose,tunnels);
+      if(pose.action==='emerge'&&(hasWood||hasSand)||hasWood&&!isAdult()&&(pose.y>=221||pose.action==='shaftDig')) {
+        drawLarvaInBurrow(bug,pose,tunnels);
+      }
       else drawInsect(bug,pose);
+      if(pose.action==='emerge'&&pose.exitProgress>.64&&!reducedMotion.matches) {
+        const [noseX,noseY]=pose.nose;
+        for(let i=0;i<6;i++) {
+          const shove=(pose.phase*.13+i*.17)%1;
+          oval(noseX+pose.facing*(5+i*2)*shove,Math.max(214,noseY)-Math.sin(Math.PI*shove)*(5+i),
+            1.7,.95,i,'#9e7956');
+        }
+      }
       drawSawdust(game.bug,pose,true);
     }
   }
@@ -2469,13 +3457,16 @@ observe();
 render();
 refreshSoundButtons();
 for(const [kind,button] of Object.entries(soundButtons)) button.addEventListener('click',()=>toggleSound(kind));
-document.addEventListener?.('click',()=>{
+function startSoundOnInteraction() {
   if(!insectAudio||insectAudio.context.state==='suspended') syncSound();
-},{capture:true});
+}
+document.addEventListener?.('click',startSoundOnInteraction,{capture:true});
+document.addEventListener?.('keydown',startSoundOnInteraction,{capture:true});
 document.addEventListener?.('visibilitychange',()=>{
   pauseSceneWhenAway();
   if(insectAudio) syncSound();
 });
+syncSound();
 function animate(now) {
   if(document.hidden) lastGrowthFrame=null;
   else {tickLarvalGrowth(now);scheduleMusic();}

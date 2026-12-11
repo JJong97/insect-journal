@@ -16,7 +16,7 @@ try {
   if (process.env.INSECT_JOURNAL_CANVAS || error.code !== 'MODULE_NOT_FOUND') throw error;
 }
 
-function openGame(saved = null, AudioContext) {
+function openGame(saved = null, AudioContext, {starter='장수풍뎅이',search=''}={}) {
   const noopCanvas = new Proxy({}, {get:(target, key) => target[key] ?? (()=>({addColorStop(){}}))});
   const nodes = {};
   const allocated = [];
@@ -47,16 +47,18 @@ function openGame(saved = null, AudioContext) {
   let now=0, drawFrame;
   const document = {
     hidden:false,createElement:element,
+    events:{},addEventListener(key,callback){this.events[key]=callback;},
     querySelectorAll:selector=>selector==='[data-tab]'?tabs:shopTabs,
     getElementById:key=>allocated.findLast(node=>node.id===key)??(nodes[key]??=element())
   };
   const sandbox = vm.createContext({
-    document,window:{AudioContext,matchMedia:()=>({matches:false}),confirm:()=>{throw Error('Unexpected browser confirmation');}},
+    document,URLSearchParams,window:{AudioContext,location:{search},matchMedia:()=>({matches:false}),confirm:()=>{throw Error('Unexpected browser confirmation');}},
     performance:{now:()=>now},requestAnimationFrame:function(callback){drawFrame=callback;},
     localStorage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}}
   });
   const run=source=>vm.runInContext(source,sandbox);
   vm.runInContext(script,sandbox);
+  if(starter&&run('game.choosingStarter')) click(button(nodes.starterChoices,starter+' 선택'));
   return {
     nodes,run,save:()=>saved,
     tab:name=>click(tabs.find(node=>node.dataset.tab===name)),
@@ -118,6 +120,13 @@ function clearStarter(game) {
   until(game,'isAdult()',woodCare);
   click(button(game.nodes.next,'분양하기'));
 }
+function firstDigTime(game) {
+  return game.run(`(() => {
+    const steps=scene.outings[0].steps;
+    const index=steps.findIndex(([action])=>action==='forage');
+    return steps.slice(0,index).reduce((sum,[,ms])=>sum+ms,0)+steps[index][1]*.72;
+  })()`);
+}
 function adopt(game,name) {
   click(button(game.nodes.next,'상점 열기'));
   click(button(stock(game,name+' 1령'),'들이기'));
@@ -133,13 +142,53 @@ function sellAdult(game) {
   assert.equal(game.run('game.coins'),balance+price);
 }
 
-test('music and insect effects can be enabled separately and are saved',()=>{
+test('new games offer every first insect with supplies and save the choice',()=>{
+  for(const [name,kind,supplies] of [
+    ['누에','silk',{paper:1,leaf:2}],['헤라클레스장수풍뎅이','hercules',{wood:2,banana:1}]
+  ]) {
+    const game=openGame(null,undefined,{starter:null});
+    assert.equal(game.nodes.starter.hidden,false);
+    assert.equal(game.nodes.care.hidden,true);
+    assert.equal(game.nodes.starterChoices.children.length,9);
+    assert.equal(game.run('game.bug'),null);
+    const choice=button(game.nodes.starterChoices,name+' 선택');
+    click(choice);
+    assert.equal(game.nodes.starter.hidden,true);
+    assert.equal(game.nodes.care.hidden,false);
+    const saved=JSON.parse(game.save());
+    assert.equal(saved.coins,40);
+    assert.equal(saved.bug.stage,0);
+    assert.equal(saved.bug.kind,kind);
+    for(const [key,amount] of Object.entries(supplies)) assert.equal(saved.inventory[key],amount);
+    assert.equal(openGame(game.save()).run('game.bug.kind'),kind);
+  }
+});
+
+test('test mode starts with a fresh choice and leaves the normal save untouched',()=>{
+  const normal=openGame();
+  const saved=normal.save();
+  const trial=openGame(saved,undefined,{starter:null,search:'?test=1'});
+  assert.equal(trial.nodes.starter.hidden,false);
+  assert.equal(trial.nodes.returnToGame.hidden,false);
+  click(button(trial.nodes.starterChoices,'누에 선택'));
+  assert.equal(trial.run('game.bug.kind'),'silk');
+  assert.equal(trial.nodes.startTest.hidden,false);
+  assert.equal(trial.save(),saved);
+  assert.equal(openGame(saved).run('game.bug.kind'),'beetle');
+});
+
+test('sound starts enabled, begins after browser activation, and saves each toggle separately',()=>{
   const events=[];
+  let activated=false;
   class AudioContext {
     currentTime=0;
-    state='running';
+    state='suspended';
     sampleRate=24000;
     destination={};
+    resume() {
+      if(activated) this.state='running';
+      return Promise.resolve();
+    }
     createGain() {
       return {connect(){},gain:{setTargetAtTime(){},setValueAtTime(){},exponentialRampToValueAtTime(){}}};
     }
@@ -149,13 +198,16 @@ test('music and insect effects can be enabled separately and are saved',()=>{
     createBufferSource() {return {connect(){},start(){events.push('noise');}};}
   }
   const game=openGame(null,AudioContext);
+  assert.equal(game.nodes.musicToggle.attributes['aria-pressed'],'true');
+  assert.equal(game.nodes.effectsToggle.attributes['aria-pressed'],'true');
   game.frame(64);
   assert.deepEqual(events,[]);
-  click(game.nodes.musicToggle);
+  activated=true;
+  game.run('document.events.click()');
   game.run('scheduleMusic()');
   assert.deepEqual(events,['tone','tone','tone']);
-  assert.equal(JSON.parse(game.save()).sound.effects,false);
-  click(game.nodes.effectsToggle);
+  click(game.nodes.musicToggle);
+  assert.deepEqual(JSON.parse(game.save()).sound,{music:false,effects:true});
   game.run('playInsectSound(game.bug,{action:"crawl"})');
   assert.deepEqual(events.slice(-2),['bandpass','noise']);
   game.run('playInsectSound(game.bug,{action:"eat"})');
@@ -168,18 +220,23 @@ test('music and insect effects can be enabled separately and are saved',()=>{
   assert.equal(events.length,before);
   click(game.nodes.effectsToggle);
   const restored=openGame(game.save(),AudioContext);
-  assert.equal(restored.nodes.musicToggle.attributes['aria-pressed'],'true');
+  assert.equal(restored.nodes.musicToggle.attributes['aria-pressed'],'false');
   assert.equal(restored.nodes.effectsToggle.attributes['aria-pressed'],'false');
+  const olderSave=JSON.parse(game.save());
+  delete olderSave.sound;
+  const migrated=openGame(JSON.stringify(olderSave),AudioContext);
+  assert.equal(migrated.nodes.musicToggle.attributes['aria-pressed'],'true');
+  assert.equal(migrated.nodes.effectsToggle.attributes['aria-pressed'],'true');
 });
 
 test('shop tabs keep insects, supplies, and décor separate, including on reload',()=>{
   const game=openGame();
   game.tab('shop');
   assert.deepEqual(game.nodes.stock.children.map(card=>card.children[0].textContent),
-    ['발효톱밥','사육용 종이','곤충 젤리','바나나 조각','뽕잎 묶음','치자색소 누에 사료','자색 컬러 사료']);
+    ['마른 모래','먹이 개미','당액 먹이','작은 먹이곤충','곡물 배합사료','발효톱밥','사육용 종이','곤충 젤리','바나나 조각','뽕잎 묶음','치자색소 누에 사료','자색 컬러 사료']);
   game.category('insects');
   assert.deepEqual(game.nodes.stock.children.map(card=>card.children[0].textContent),
-    ['장수풍뎅이 1령','누에 1령','왕사슴벌레 1령','흰점박이꽃무지 1령','넓적사슴벌레 1령','헤라클레스장수풍뎅이 1령']);
+    ['장수풍뎅이 1령','누에 1령','왕사슴벌레 1령','흰점박이꽃무지 1령','넓적사슴벌레 1령','헤라클레스장수풍뎅이 1령','개미귀신 1령','사마귀 1령 약충','쌍별귀뚜라미 1령 약충']);
   assert.ok(game.nodes.stock.children.every(card=>button(card,'들이기').disabled));
   game.category('decor');
   assert.deepEqual(game.nodes.stock.children.map(card=>card.children[0].textContent),['나무껍질']);
@@ -231,7 +288,7 @@ for(const [kind,name,food,trace] of [
   game.tab('shop');
   buy(game,'발효톱밥');buy(game,'발효톱밥');buy(game,food);
   game.tab('care');
-  woodCare(game);game.frame(game.run('scene.entry?.duration??0')+3600);
+  woodCare(game);game.frame(game.run('scene.entry?.duration??0')+firstDigTime(game));
   assert.equal(game.nodes.behavior.textContent,game.run('larvalTravelLabel[game.bug.kind]'));
   until(game,'isAdult()',woodCare);
   assert.match(game.nodes.card.children.map(node=>node.textContent).join(' '),/mm/);
@@ -253,7 +310,7 @@ for(const [kind,name,food,trace] of [
   if(adultBefore) assert.notDeepEqual(game.raster.toBuffer('image/png'),adultBefore);
   click(button(game.nodes.next,trace+' 줍기'));
   game.tab('book');
-  assert.match(game.nodes.count.textContent,/\/ 6종/);
+  assert.match(game.nodes.count.textContent,/\/ 9종/);
   const guide=game.nodes.entries.children.find(card=>card.children[0].textContent===name);
   assert.match(guide.children.find(node=>node.tag==='canvas').attributes['aria-label'],new RegExp(trace));
   if(createCanvas) assert.ok(guide.children.find(node=>node.tag==='canvas').raster().toBuffer('image/png').length>1500);
@@ -268,13 +325,16 @@ test('sawdust tunnels grow only at fresh sawdust, persist, and reset with new be
   const entry=game.run('scene.entry?.duration??0');
   game.frame(entry+1200);
   assert.equal(game.run('game.floor.tunnels[0]'),0);
-  game.frame(entry+4100);
+  game.frame(entry+firstDigTime(game));
   assert.ok(game.run('game.floor.tunnels[0]>0 && game.floor.tunnels[0]<1'));
   const saved=JSON.parse(game.save()).floor.tunnels[0];
   assert.ok(saved>0&&saved<=game.run('game.floor.tunnels[0]'));
   const loaded=openGame(game.save());
   assert.equal(loaded.run('game.floor.tunnels[0]'),saved);
-  assert.equal(loaded.run('tunnelLarvalPose(scene,1950,false).action'),'tunnelWalk');
+  assert.equal(loaded.run(`(() => {
+    const [rest,walk]=scene.outings[0].steps;
+    return tunnelLarvalPose(scene,rest[1]+walk[1]/2,false).action;
+  })()`),'tunnelWalk');
   assert.equal(loaded.run('game.floor.tunnels[0]'),saved);
   const first=game.run(`(() => {
     const {steps,duration}=scene.outings[0];
@@ -290,7 +350,8 @@ test('sawdust tunnels grow only at fresh sawdust, persist, and reset with new be
   game.frame(entry+first.duration+100);
   assert.match(game.nodes.behavior.textContent,/쉬는 중/);
   const firstRest=game.run('scene.lastPose.x');
-  assert.ok(firstRest>game.run('tunnelHome[0]'));
+  const direction=game.run('scene.direction');
+  assert.ok((firstRest-game.run('game.floor.tunnelOrigin[0]'))*direction>0);
   const secondCut=game.run('scene.outings[1].steps.slice(0,2).reduce((sum,[,ms])=>sum+ms,0)');
   game.frame(entry+first.duration+secondCut+1100);
   assert.ok(game.run('game.floor.tunnels[0]>.5'));
@@ -298,7 +359,7 @@ test('sawdust tunnels grow only at fresh sawdust, persist, and reset with new be
   const patrol=game.run('scene.outings.reduce((sum,outing)=>sum+outing.duration,0)');
   game.frame(entry+patrol+100);
   assert.match(game.nodes.behavior.textContent,/쉬는 중/);
-  assert.ok(game.run('scene.lastPose.x')>firstRest);
+  assert.ok((game.run('scene.lastPose.x')-firstRest)*direction>0);
   game.frame(entry+patrol+2000);
   assert.match(game.nodes.behavior.textContent,/빈 굴을 둘러보는 중/);
   assert.equal(game.run('game.floor.tunnels[0]'),1);
@@ -308,10 +369,12 @@ test('sawdust tunnels grow only at fresh sawdust, persist, and reset with new be
   assert.equal(game.run('game.floor.left'),3);
   const started=game.run('scene.started+(scene.entry?.duration??0)');
   const approach=game.run('scene.outings[0].steps.slice(0,2).map(([,ms])=>ms)');
-  game.frame(started+approach[0]+approach[1]/2);
-  assert.match(game.nodes.behavior.textContent,/남은 톱밥으로 이동/);
+  if(game.run('scene.outings[0].steps[1][0]==="tunnelWalk"')) {
+    game.frame(started+approach[0]+approach[1]/2);
+    assert.match(game.nodes.behavior.textContent,/남은 톱밥으로 이동/);
+  }
   assert.equal(game.run('game.floor.tunnels[1]'),0);
-  game.frame(started+approach[0]+approach[1]+1800);
+  game.frame(started+firstDigTime(game));
   assert.ok(game.run('game.floor.tunnels[1]>0'));
   const beforeSkipping=game.run('JSON.stringify(game.floor.tunnels)');
   day(game);day(game);day(game);
@@ -489,6 +552,51 @@ test('laying bedding, moving to the next day, and putting down food keep the lar
   assert.equal(silk.run('scene.lastPose.action'),'eat');
 });
 
+test('food drawings shrink only during eating and carry the committed quantity into the next day',()=>{
+  for(const [kind,stage,key,left,use] of [
+    ['beetle','species.beetle.instars+1','jelly',3,1],
+    ['flower','species.flower.instars+1','banana',3,1],
+    ['silk','0','leaf',4,1],['silk','4','leaf',4,2],['silk','4','blueFeed',3,3]
+  ]) {
+    const game=openGame();
+    const sample=JSON.parse(game.run(`JSON.stringify((()=>{
+      game.bug=insect('${kind}');
+      game.bug.stage=${stage};
+      game.bug.size=species['${kind}'].sizes[game.bug.sex][0];
+      game.floor={kind:species['${kind}'].substrate};
+      if(products['${key}'].dye) {
+        game.bug.colorFeed='${key}';
+        game.inventory['${key}']=1;
+      } else game.food={kind:'${key}',left:${left}};
+      let amount;
+      const result=[];
+      const original=visibleFoodAmount;
+      try {
+        visibleFoodAmount=(...args)=>(amount=original(...args));
+        drawFood(game.bug,{action:'crawl'},0);
+        drawFood(game.bug,{action:'eat'},100);
+        result.push(amount);
+        for(let now=200;now<=1700;now+=100) drawFood(game.bug,{action:'eat'},now);
+        result.push(amount);
+        drawFood(game.bug,{action:'rest'},1800);
+        result.push(amount);
+        result.push(products['${key}'].dye?game.inventory['${key}']:game.food.left);
+        game.bug.larvalToday={elapsed:larvalDayMs,growth:.5};
+        Math.random=()=>.99;
+        advance();
+        drawFood(game.bug,{action:'rest'},1900);
+        result.push(amount);
+      } finally {visibleFoodAmount=original;}
+      return result;
+    })())`));
+    assert.equal(sample[0],left);
+    assert.ok(Math.abs(sample[1]-(left-.94*use))<1e-9);
+    assert.equal(sample[2],sample[1]);
+    assert.equal(sample[3],key==='blueFeed'?1:left);
+    assert.equal(sample[4],left-use);
+  }
+});
+
 test('placing or replenishing adult food preserves position and leads directly to the dish',()=>{
   for(const [kind,key] of [['beetle','jelly'],['flower','banana']]) {
     const seed=openGame();
@@ -540,19 +648,50 @@ test('fresh sawdust starts solid and the larva digs its first tunnel from its cu
   assert.deepEqual(Array.from(drawn(),path=>JSON.stringify(path[0])),[before,before]);
   assert.equal(game.run('game.floor.tunnels.every(progress=>progress===0)'),true);
   const end=game.run('scene.started+scene.entry.duration');
-  game.frame(end+3600);
+  game.frame(end+firstDigTime(game));
   assert.equal(game.run('game.floor.entry.progress'),1);
   assert.ok(game.run('game.floor.tunnels[0]>0'));
   const loaded=openGame(game.save());
   assert.equal(loaded.run('game.floor.entry.progress'),1);
 });
 
+test('fresh bedding chooses a direction and routes, with shorter and narrower cuts for small larvae',()=>{
+  const layBedding=(value,stage=0)=>{
+    const game=openGame();
+    game.run(`Math.random=()=>${value};game.bug.stage=${stage};renderCare()`);
+    woodCare(game);
+    return game;
+  };
+  const left=layBedding(.2);
+  const right=layBedding(.8);
+  assert.equal(left.run('scene.direction'),-1);
+  assert.equal(right.run('scene.direction'),1);
+  assert.notEqual(left.run('JSON.stringify(game.floor.routes)'),right.run('JSON.stringify(game.floor.routes)'));
+  assert.equal(openGame(left.save()).run('JSON.stringify(game.floor.routes)'),left.run('JSON.stringify(game.floor.routes)'));
+  const large=layBedding(.2,2);
+  assert.ok(large.run('scene.cut.length')>left.run('scene.cut.length')*1.6);
+  assert.ok(large.run('game.floor.width')>left.run('game.floor.width')*3);
+  for(const game of [left,right]) {
+    game.frame(game.run('scene.entry.duration')+firstDigTime(game));
+    assert.equal(game.run('scene.lastPose.facing'),game.run('scene.direction'));
+    assert.ok(game.run('drawSawdustTunnels(game.floor,scene.lastPose).every(tunnel=>tunnel.width===game.floor.width)'));
+    const width=game.run('game.floor.width');
+    day(game);
+    assert.ok(game.run('game.floor.width')>width);
+    assert.equal(game.run('scene.ration'),0);
+  }
+});
+
 test('larva body follows a tunnel bend, and the new cut reaches the mouth',()=>{
   const game=openGame();
   woodCare(game);
-  game.frame(4000);
   const result=game.run(`(() => {
-    const pose=tunnelLarvalPose(scene,4000,false);
+    let time=0;
+    for(const [action,ms] of scene.outings[0].steps) {
+      if(action==='forage') {time+=ms/2;break;}
+      time+=ms;
+    }
+    const pose=tunnelLarvalPose(scene,time,false);
     const tip=tunnelPoint(scene.cut,scene.cut.length*game.floor.tunnels[0]);
     const path=measureTunnel([[100,240],[140,240],[180,265]]);
     const distance=path.length*.48;
@@ -613,6 +752,16 @@ test('pupation and shed skin stay at the larva position, and shadows stay above 
   assert.equal(loaded.run('JSON.stringify([scene.lastPose.x,scene.lastPose.y])'),pose);
   until(loaded,'isAdult()',climate);
   assert.equal(loaded.run('JSON.stringify([game.bug.pupaSite.x,game.bug.pupaSite.y])'),pose);
+  const emerging=JSON.parse(loaded.run('JSON.stringify([0,1550,3400,3500].map(time=>currentPose(time)))'));
+  assert.equal(emerging[0].action,'emerge');
+  assert.deepEqual([emerging[0].x,emerging[0].y],JSON.parse(pose));
+  assert.ok(emerging[1].y<emerging[0].y);
+  assert.ok(emerging[1].exitOpening>emerging[1].exitProgress);
+  assert.equal(emerging[2].action,'emerge');
+  assert.ok(emerging[2].y<221);
+  assert.equal(emerging[3].y,209);
+  assert.equal(emerging[3].facing,emerging[2].facing);
+  assert.ok(loaded.run('game.floor.pupaChamber'));
   const shell=loaded.run(`(() => {
     const original=paintPupa;
     let shed=false;
@@ -621,6 +770,75 @@ test('pupation and shed skin stay at the larva position, and shadows stay above 
     return shed;
   })()`);
   assert.equal(shell,true);
+});
+
+test('each underground pupa emerges from its own chamber and reaches the surface',()=>{
+  for(const kind of ['beetle','stag','titan','flower','hercules','antlion']) {
+    const game=openGame();
+    game.run(`
+      Math.random=()=>.99;
+      const spec=species['${kind}'];
+      Object.assign(game.bug,{
+        kind:'${kind}',stage:spec.instars,progress:spec.days[spec.instars]-1,
+        potential:spec.sizes[game.bug.sex][1],pupaSite:{x:300,y:258,facing:1},
+        turns:5,care:5
+      });
+      game.floor={kind:spec.substrate,left:4,pitReady:true,pupaChamber:true};
+      renderCare();
+    `);
+    climate(game);
+    day(game);
+    assert.ok(game.run('isAdult()'),kind);
+    assert.equal(game.run('currentPose(0).action'),'emerge',kind);
+    assert.equal(game.run('currentPose(0).x'),300,kind);
+    assert.equal(game.run('currentPose(0).y'),258,kind);
+    assert.ok(game.run('currentPose(1800).y<258'),kind);
+    assert.equal(game.run('currentPose(3500).y'),209,kind);
+  }
+});
+
+test('stage and species lengths share a scale, including larger Hercules beetles',()=>{
+  const game=openGame();
+  const [pupae,adults,larvae,silk]=JSON.parse(game.run(`JSON.stringify((()=>{
+    const sex=Object.keys(species.beetle.sizes).at(-1);
+    const adult=kind=>({kind,sex,potential:species[kind].sizes[sex][1]});
+    const beetle=adult('beetle'), hercules=adult('hercules');
+    return [pupalLength(hercules)/pupalLength(beetle),
+      adultScale(hercules)*148/(adultScale(beetle)*122),
+      larvalScale({kind:'hercules',stage:2})*114/(larvalScale({kind:'beetle',stage:2})*110),
+      cocoonScale({kind:'silk'})*58/pixelsPerMillimetre];
+  })())`));
+  assert.ok(pupae>1.7,pupae);
+  assert.ok(adults>1.6,adults);
+  assert.ok(larvae>1.8,larvae);
+  assert.ok(Math.abs(silk-32)<1e-8,silk);
+});
+
+test('rhinoceros beetle grubs show a blue-grey rear and warm up near pupation',()=>{
+  const game=openGame();
+  const colors=JSON.parse(game.run(`JSON.stringify((()=>{
+    const original=specimenGradient;
+    const gradients=[];
+    try {
+      specimenGradient=(g,x,y,bottomX,bottomY,colors)=>{
+        gradients.push(colors);
+        return original(g,x,y,bottomX,bottomY,colors);
+      };
+      paintLarva(ctx,{kind:'beetle',stage:2,progress:1},{action:'crawl',phase:0});
+    } finally {specimenGradient=original;}
+    const tints=[
+      beetlePrepupaTint({stage:1,progress:1.9}),
+      beetlePrepupaTint({stage:2,progress:1}),
+      beetlePrepupaTint({stage:2,progress:1.8}),
+      beetlePrepupaTint({stage:3,progress:0})
+    ];
+    return {gradients,tints};
+  })())`));
+  assert.equal(colors.gradients.filter(stops=>stops.includes('#67798691')).length,3);
+  assert.equal(colors.tints[0],0);
+  assert.equal(colors.tints[1],0);
+  assert.ok(colors.tints[2]>.65&&colors.tints[2]<1);
+  assert.equal(colors.tints[3],1);
 });
 
 test('live pupae flex their abdomen before they start rocking ahead of emergence',()=>{
@@ -650,6 +868,50 @@ test('live pupae flex their abdomen before they start rocking ahead of emergence
   assert.ok(samples.hard.pupaMotion.rock>0);
   assert.deepEqual(samples.late.map(Math.sign),[1,-1,1,-1]);
   assert.equal(samples.still.pupaMotion,undefined);
+});
+
+test('silkworms keep their dyed skin while spinning and only live cocoons show a translucent pupa',()=>{
+  const game=openGame();
+  const samples=JSON.parse(game.run(`JSON.stringify((()=>{
+    const gradient=specimenGradient,pupa=paintPupa;
+    const colors=[],contents=[];
+    const trace=new Proxy({globalAlpha:1,save(){},restore(){this.globalAlpha=1;}},
+      {get:(target,key)=>target[key]??(()=>({addColorStop(){}}))});
+    try {
+      specimenGradient=(g,x0,y0,x1,y1,stops)=>{
+        colors.push(stops);
+        return gradient(g,x0,y0,x1,y1,stops);
+      };
+      for(const cocoonColor of ['blue','purple']) {
+        const bug={kind:'silk',stage:4,progress:2,cocoonColor,colorMeals:2};
+        const start=colors.length;
+        paintSilkworm(trace,bug,{action:'rest'},false);
+        const restingSkin=colors[start];
+        bug.stage=species.silk.instars;
+        bug.progress=0;
+        const spin=colors.length;
+        drawPupa(bug,{x:200,y:209,building:.5,phase:2,action:'spin',facing:1});
+        contents.push({restingSkin,restingFace:colors[start+1],spinningSkin:colors[spin],spinningFace:colors[spin+1],
+          expected:silkColors[cocoonColor].strong});
+
+        const inside=[];
+        paintPupa=(g,occupant,_plate,_shed,abdomen)=>inside.push([g.globalAlpha,occupant.progress,abdomen]);
+        bug.progress=1;
+        const motion={abdomen:1.2,rock:0};
+        drawCocoon(trace,200,209,1,cocoonColor,false,motion,bug);
+        drawCocoon(trace,200,209,1,cocoonColor,true,motion,bug);
+        contents.at(-1).inside=inside;
+      }
+    } finally {specimenGradient=gradient;paintPupa=pupa;}
+    return contents;
+  })())`));
+  for(const {restingSkin,restingFace,spinningSkin,spinningFace,expected,inside} of samples) {
+    assert.deepEqual(restingSkin,expected);
+    assert.deepEqual(restingFace,expected);
+    assert.deepEqual(spinningSkin,expected);
+    assert.deepEqual(spinningFace,expected);
+    assert.deepEqual(inside,[[.4,1,1.2]]);
+  }
 });
 
 test('live cocoon covers move while empty shells keep their original angle',()=>{
@@ -682,7 +944,7 @@ test('beetle larvae keep the tail behind the abdomen in both directions and whil
       samples.push({kind,action,segments});
     };
     try {
-      specimenOval=(g,x,y,rx,ry)=>{if(rx===ry&&(rx===10||rx===13)) segments.push({x,y});};
+      specimenOval=(g,x,y,rx,ry,_angle,_fill,edge)=>{if(rx===ry&&edge==='#a98b65') segments.push({x,y});};
       let start=0;
       for(const step of scene.phases) {
         if(step.action!=='turn') {
@@ -731,6 +993,88 @@ test('larvae turn head first, with continuous joint positions on both sides of t
   }
 });
 
+test('a turning silkworm keeps round body sections without cutting out overlaps',()=>{
+  const game=openGame();
+  const frames=JSON.parse(game.run(`JSON.stringify((()=>{
+    const frames=[];
+    const original=traceSilkwormBody;
+    try {
+      traceSilkwormBody=(_g,segments,outline)=>{
+        if(outline) return;
+        const ellipses=[], joins=[];
+        let points=[];
+        const recorder={
+          beginPath(){},
+          moveTo(x,y){points=[[x,y]];},
+          ellipse(x,y,rx,ry,_angle,_start,_end,counterclockwise){ellipses.push({x,y,rx,ry,counterclockwise});},
+          lineTo(x,y){points.push([x,y]);},
+          closePath(){if(points.length===4) joins.push(points);}
+        };
+        original(recorder,segments);
+        frames.push({ellipses,joins,yaws:segments.map(segment=>segment.yaw)});
+      };
+      for(const facing of [1,-1]) {
+        for(const turnProgress of [0,.25,.4,.5,.6,.75,1]) {
+          paintLarva(ctx,{kind:'silk',stage:4},{action:'turn',facing,turnProgress});
+        }
+      }
+    } finally {traceSilkwormBody=original;}
+    return frames;
+  })())`));
+  assert.equal(frames.length,14);
+  const rest=frames[0].ellipses;
+  const span=frame=>Math.max(...frame.ellipses.map(({x})=>x))-Math.min(...frame.ellipses.map(({x})=>x));
+  for(const [offset,facing] of [[0,1],[7,-1]]) {
+    const early=frames[offset+1],midturn=frames[offset+3];
+    assert.ok(early.yaws.at(-1)*facing<-.7);
+    assert.equal(early.yaws[0],facing);
+    assert.ok(span(midturn)>span(frames[offset])*.4,'The bent body still has visible width halfway through');
+  }
+  for(const {ellipses,joins} of frames) {
+    assert.equal(ellipses.length,12);
+    assert.equal(joins.length,11);
+    for(const [index,{rx,ry,counterclockwise}] of ellipses.entries()) {
+      assert.equal(rx,rest[index].rx);
+      assert.equal(ry,rest[index].ry);
+      assert.equal(Boolean(counterclockwise),false);
+    }
+    for(const [index,quad] of joins.entries()) {
+      const signedArea=quad.reduce((area,[x,y],i)=>{
+        const [nextX,nextY]=quad[(i+1)%quad.length];
+        return area+x*nextY-nextX*y;
+      },0);
+      assert.ok(signedArea>0,'The bridge and segment paths must add to each other');
+      assert.ok(Math.abs(Math.hypot(quad[1][0]-quad[2][0],quad[1][1]-quad[2][1])-2*ellipses[index+1].ry)<1e-9);
+    }
+  }
+});
+
+test('nearer silkworm segments cover the tucked tail until it straightens on either side',()=>{
+  const game=openGame();
+  const turns=JSON.parse(game.run(`JSON.stringify([1,-1].map(facing=>{
+    const radii=[5.4,7.6,8.6,9.1,9.4,9.6,9.6,9.1,8.9,9.2,8.6,7.3];
+    const body=radii.map((radius,i)=>({x:40+(i-11)*7.55,y:2,radius}));
+    const folded=turnSilkwormSegments(body,.8,facing);
+    const straight=turnSilkwormSegments(body,1,facing);
+    const masks=silkwormOccluders(folded);
+    const tail=folded[0];
+    const covered=masks[0].some(({x,y,radius})=>Math.hypot(tail.x-x,tail.y-y)<radius*.93);
+    const clips=[];
+    const canvas=new Proxy({clip(rule){clips.push(rule);}},
+      {get:(target,key)=>target[key]??(()=>({addColorStop(){}}))});
+    paintLarva(canvas,{kind:'silk',stage:4},{action:'turn',phase:0,facing,turnProgress:.8});
+    return {covered,maskedHorn:masks[1].length>0,tail:tail.x*facing,end:straight[0].x*facing,
+      straightMasks:silkwormOccluders(straight).flat().length,clips:clips.filter(rule=>rule==='evenodd').length};
+  }))`));
+  for(const turn of turns) {
+    assert.equal(turn.covered,true);
+    assert.equal(turn.maskedHorn,true);
+    assert.ok(turn.end-turn.tail>12);
+    assert.equal(turn.straightMasks,0);
+    assert.ok(turn.clips>0);
+  }
+});
+
 test('larva head shading travels with the head during a turn',()=>{
   const game=openGame();
   for(const kind of ['beetle','silk','flower']) {
@@ -763,9 +1107,132 @@ test('larva head shading travels with the head during a turn',()=>{
   }
 });
 
+test('surface insect foot height meets the shadow at both ends of its size range',()=>{
+  const game=openGame();
+  assert.equal(game.run(`Object.keys(species).every(kind=>{
+    const spec=species[kind];
+    const sex=Object.keys(spec.sizes)[0];
+    return [0,adultStage(spec)].every(stage=>{
+      const bug={kind,sex,stage,size:spec.sizes[sex][1]};
+      const pose={x:300,y:209,ground:209,facing:1,action:'rest'};
+      const {feet,scale,offset,sole}=groundContact(bug,pose);
+      return Math.abs(pose.y+offset+feet*scale-sole)<1e-8&&sole===221;
+    });
+  })`),true);
+});
+
+test('antlion prey follows the pit wall, faces uphill while slipping, and stays caught',()=>{
+  const game=openGame(null,undefined,{starter:'개미귀신'});
+  game.run('game.floor={kind:"sand",pitReady:true};game.food={kind:"ants",left:3};scene=null;renderCare()');
+  game.frame(0);
+  const samples=JSON.parse(game.run(`JSON.stringify([1200,1800,3600,4350,4750].map(time=>{
+    const pose=currentPose(time);
+    return [pose.pitAngle,pose.action,pitAnt(pose.antTime,pose,larvalScale(game.bug))];
+  }))`));
+  assert.ok(samples.every(([angle])=>angle===-Math.PI/2));
+  assert.equal(samples[0][2].facing,-1);
+  assert.equal(samples[1][2].facing,1);
+  assert.ok(samples[3][2].x<samples[2][2].x&&samples[3][2].y>samples[2][2].y);
+  for(const [,,{x,y,angle}] of samples.slice(0,4)) {
+    const contactX=x-4*Math.sin(angle),contactY=y+4*Math.cos(angle);
+    assert.ok(Math.abs(contactY-game.run(`sandPitY(${contactX})`))<1e-8);
+  }
+  assert.equal(samples[4][1],'eat');
+  assert.equal(samples[4][2].x,320);
+  game.frame(6100);
+  const reloaded=openGame(game.save());
+  assert.equal(reloaded.run('game.food.caught'),1);
+  assert.equal(reloaded.run('currentPose(12000).antTime'),null);
+});
+
+test('mantis catches two separate prey and leaves only surviving prey after reload',()=>{
+  const game=openGame(null,undefined,{starter:'사마귀'});
+  game.run('game.food={kind:"prey",left:3};scene=null;renderCare()');
+  game.frame(0);
+  assert.equal(game.run('scene.prey.length'),6);
+  const captured=JSON.parse(game.run(`JSON.stringify(scene.phases.flatMap((step,index)=>step.prey===undefined
+    ?[]:[currentPose(100+scene.phases.slice(0,index).reduce((time,phase)=>time+phase.ms,0)).preyHold]))`));
+  assert.deepEqual(captured,[0,1]);
+  game.frame(12000);
+  assert.equal(game.run('game.food.caught'),2);
+  assert.equal(game.run('game.food.left'),3);
+  const reloaded=openGame(game.save());
+  assert.equal(reloaded.run('currentPose(12000).caught'),2);
+  assert.equal(reloaded.run('scene.phases.some(phase=>phase.action==="eat")'),false);
+  assert.equal(reloaded.run('scene.prey.length-scene.lastPose.caught'),4);
+});
+
+for(const [name,kind,floor,food] of [
+  ['개미귀신','antlion','마른 모래','먹이 개미'],
+  ['사마귀','mantis','사육용 종이','작은 먹이곤충'],
+  ['쌍별귀뚜라미','cricket','사육용 종이','곡물 배합사료']
+]) test(name+' grows from the starter selection, takes its own food, and records an adult',()=>{
+  const game=openGame(null,undefined,{starter:name});
+  assert.equal(game.run('game.bug.kind'),kind);
+  click(button(game.nodes.card, floor+' 깔기'));
+  click(button(game.nodes.card,food+' 놓기'));
+  climate(game);
+  if(kind==='antlion') {
+    game.frame(1000);
+    assert.equal(game.run('scene.lastPose.action'),'pitDig');
+    game.frame(5000);
+    assert.equal(game.run('scene.lastPose.action'),'pitWait');
+    game.frame(9400);
+    assert.equal(game.run('scene.lastPose.action'),'eat');
+    assert.ok(openGame(game.save()).run('game.floor.pitReady'));
+  } else {
+    const expected=kind==='mantis'?'stalk':'hop';
+    assert.ok(game.run(`scene.phases.some(step=>step.action==='${expected}')`));
+    assert.ok(game.run('!stages().includes("번데기")'));
+  }
+  until(game,'isAdult()',current=>{
+    climate(current);
+    if(current.run('!nutrition(careNeeds(game.bug).food)')) click(button(current.nodes.card,food+' 놓기'));
+  });
+  assert.equal(game.run(`game.book.${kind}.adults.length`),1);
+  assert.equal(game.run(`game.book.${kind}.seen.includes(species.${kind}.instars)`),true);
+  if(kind==='antlion') {
+    assert.equal(game.run('insectName(game.bug)'),'명주잠자리');
+    click(button(game.nodes.next,'모래 고치 줍기'));
+    assert.equal(game.run('game.book.antlion.sandCocoon'),true);
+  } else {
+    assert.equal(game.run('availableTrace(game.bug)'),null);
+    if(kind==='cricket') {
+      game.run('game.bug.sex="수컷";scene=null;renderCare()');
+      assert.ok(game.run('scene.phases.some(step=>step.action==="chirp")'));
+      assert.equal(game.run('soundForPose(game.bug,{action:"chirp"})'),'chirp');
+    }
+  }
+  game.tab('book');
+  assert.ok(game.nodes.entries.children.some(card=>card.children[0].textContent===name));
+  game.tab('care');
+  sellAdult(game);
+  assert.equal(game.run('game.bug'),null);
+});
+
+test('first instars render much smaller, and all species grow on their own size curves',()=>{
+  const game=openGame();
+  const sizes=JSON.parse(game.run(`JSON.stringify(Object.entries(species).map(([kind,{instars}])=>{
+    const sizes=[];
+    for(let stage=0;stage<instars;stage++) {
+      const canvas=new Proxy({scale(x){sizes.push(Math.abs(x));}},
+        {get:(target,key)=>target[key]??(()=>({addColorStop(){}}))});
+      drawInsect({kind,stage},{x:300,y:210,action:'rest',facing:1},canvas);
+    }
+    return {kind,sizes};
+  }))`));
+  for(const {sizes:curve} of sizes) {
+    assert.ok(curve[0]<.25);
+    assert.ok(curve[0]<curve.at(-1)*.34);
+    assert.ok(curve.every((value,index)=>index===0||value>curve[index-1]));
+  }
+  const end=kind=>sizes.find(entry=>entry.kind===kind).sizes.at(-1);
+  assert.ok(end('flower')<end('beetle')&&end('beetle')<end('hercules'));
+});
+
 test('all six larvae use their own stride and stop to turn instead of sliding backwards',()=>{
   const game=openGame();
-  const gaits=game.run(`Object.keys(species).map(kind=>{
+  const gaits=game.run(`Object.keys(larvalGaits).map(kind=>{
     const bug={kind,stage:2};
     const ground=kind==='silk'?209:260;
     const scene=makeLarvalScene(bug,0,ground,kind==='silk'?'leaf':'wood',true);
